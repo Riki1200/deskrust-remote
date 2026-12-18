@@ -12,7 +12,7 @@ use deskrust_config::layout::options_section;
 use deskrust_config::server_config::is_valid_screen_name;
 use deskrust_config::settings::{ComputerSettings, clean_computer_name};
 use deskrust_config::{Layout, Settings, SettingsEditor, edit_settings_file};
-use deskrust_ipc::{ConnectionRefusal, ConnectionState, CoreEvent};
+use deskrust_ipc::{ConnectProblem, ConnectionRefusal, ConnectionState, CoreEvent};
 use deskrust_net::Fingerprint;
 use eframe::egui;
 use std::collections::VecDeque;
@@ -83,6 +83,10 @@ struct Status {
     tls: Option<String>,
     clients: Vec<String>,
     retry_in: Option<u32>,
+    /// The desktop shows a permission dialog and the core waits for it.
+    waiting_permission: bool,
+    /// Client: why the last connection attempt failed.
+    problem: Option<ConnectProblem>,
 }
 
 #[derive(Debug)]
@@ -482,14 +486,18 @@ impl App {
         match ev {
             CoreEvent::ConnectionState(s) => {
                 self.status.state = Some(s);
+                self.status.waiting_permission = false;
                 if s == ConnectionState::Connected {
                     self.status.retry_in = None;
+                    self.status.problem = None;
                 }
                 if s == ConnectionState::Disconnected {
                     self.status.tls = None;
                 }
             }
             CoreEvent::RetryIn(secs) => self.status.retry_in = Some(secs),
+            CoreEvent::ConnectFailed(p) => self.status.problem = Some(p),
+            CoreEvent::WaitingForPermission => self.status.waiting_permission = true,
             CoreEvent::SecureSocket(v) => self.status.tls = Some(v),
             CoreEvent::ConnectedClients(names) => self.status.clients = names,
             CoreEvent::ConnectionRefused(reason) => {
@@ -564,6 +572,9 @@ impl App {
         if s.stopping {
             return tr("Stopping…").to_owned();
         }
+        if s.waiting_permission {
+            return tr("Waiting for permission").to_owned();
+        }
         let mut text = match s.state {
             None => tr("Starting…").to_owned(),
             Some(ConnectionState::Disconnected) => tr("Disconnected").to_owned(),
@@ -623,6 +634,39 @@ impl App {
         (color, title)
     }
 
+    /// What to check when the client cannot connect.
+    fn connect_hint(&self) -> Option<&'static str> {
+        let s = &self.status;
+        if self.mode != Mode::Client || !s.running || s.state == Some(ConnectionState::Connected) {
+            return None;
+        }
+        Some(match s.problem? {
+            ConnectProblem::Refused => tr(
+                "The server computer answered, but DeskRust Remote is not sharing there. \
+                 Press Start on it, and check that both use the same port.",
+            ),
+            ConnectProblem::Unreachable => tr(
+                "Cannot reach the server. Check its address, that it is on and awake, and \
+                 that both computers are on the same network (not a guest network). On a \
+                 Mac, allow Local Network for DeskRust Remote in System Settings → Privacy \
+                 & Security.",
+            ),
+            ConnectProblem::TimedOut => tr(
+                "The server does not answer. Check its address, and that its firewall lets \
+                 the port through.",
+            ),
+            ConnectProblem::NameNotFound => tr(
+                "The server's name was not found. Type its IP address, shown on the server's \
+                 home page.",
+            ),
+            ConnectProblem::Tls => tr(
+                "The encrypted connection failed. Check that encryption (TLS) is on, or off, \
+                 on both computers.",
+            ),
+            ConnectProblem::Other => return None,
+        })
+    }
+
     /// The line under the status title.
     fn status_detail(&self) -> String {
         let s = &self.status;
@@ -634,6 +678,8 @@ impl App {
                     tr("This computer will follow the server's keyboard and mouse").to_owned()
                 }
             });
+        } else if s.waiting_permission {
+            parts.push(tr("Allow sharing in the dialog your desktop shows").to_owned());
         } else {
             match self.mode {
                 Mode::Server => {
@@ -743,6 +789,11 @@ impl App {
             Some(HomeAction::Restart) => self.restart(),
             Some(HomeAction::Start) => self.start(),
             None => {}
+        }
+        if let Some(hint) = self.connect_hint() {
+            if theme::banner(ui, theme::Tone::Warning, hint, tr("Dismiss")) {
+                self.status.problem = None;
+            }
         }
 
         ui.add_space(8.0);
@@ -1177,7 +1228,8 @@ impl App {
                 self.reload();
                 if let Err(e) = self.write_server_config() {
                     self.error = Some(e);
-                } else {
+                } else if self.core.is_running() {
+                    // Never start sharing on its own: only reload a running core.
                     self.restart();
                 }
             }

@@ -427,3 +427,23 @@
 > Lines show where the cursor goes from one computer to the next
 < Les lignes montrent où le curseur passe d'un ordinateur à l'autre
 
+> Waiting for permission
+< En attente d'autorisation
+
+> Allow sharing in the dialog your desktop shows
+< Autorisez le partage dans la fenêtre affichée par votre bureau
+
+> The server computer answered, but DeskRust Remote is not sharing there. Press Start on it, and check that both use the same port.
+< L'ordinateur serveur a répondu, mais DeskRust Remote n'y partage pas. Appuyez sur Start sur celui-ci et vérifiez que les deux utilisent le même port.
+
+> Cannot reach the server. Check its address, that it is on and awake, and that both computers are on the same network (not a guest network). On a Mac, allow Local Network for DeskRust Remote in System Settings → Privacy & Security.
+< Impossible de joindre le serveur. Vérifiez son adresse, qu'il est allumé et pas en veille, et que les deux ordinateurs sont sur le même réseau (pas un réseau invité). Sur un Mac, autorisez « Réseau local » pour DeskRust Remote dans Réglages Système → Confidentialité et sécurité.
+
+> The server does not answer. Check its address, and that its firewall lets the port through.
+< Le serveur ne répond pas. Vérifiez son adresse et que son pare-feu laisse passer le port.
+
+> The server's name was not found. Type its IP address, shown on the server's home page.
+< Le nom du serveur est introuvable. Saisissez son adresse IP, affichée sur la page d'accueil du serveur.
+
+> The encrypted connection failed. Check that encryption (TLS) is on, or off, on both computers.
+< La connexion chiffrée a échoué. Vérifiez que le chiffrement (TLS) est activé, ou désactivé, sur les deux ordinateurs.

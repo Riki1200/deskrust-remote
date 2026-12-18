@@ -91,11 +91,17 @@ mod tests {
                 while let Some(c) = chars.next() {
                     match c {
                         '"' => break,
-                        '\\' => {
-                            if let Some(n) = chars.next() {
-                                s.push(n);
+                        '\\' => match chars.next() {
+                            // A line continuation: the next line's
+                            // indentation is not part of the string.
+                            Some('\n') => {
+                                while chars.clone().next().is_some_and(char::is_whitespace) {
+                                    chars.next();
+                                }
                             }
-                        }
+                            Some(n) => s.push(n),
+                            None => {}
+                        },
                         c => s.push(c),
                     }
                 }

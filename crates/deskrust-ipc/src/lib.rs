@@ -18,7 +18,9 @@ mod server;
 pub use client::{ClientError, Handshake, IpcClient};
 pub use endpoint::{CORE_IPC_NAME, DAEMON_IPC_NAME, Endpoint};
 pub use line::{Line, LineDecoder, LineError, MAX_LINE_LEN};
-pub use messages::{ConnectionRefusal, ConnectionState, CoreEvent, DaemonCommand, reply};
+pub use messages::{
+    ConnectProblem, ConnectionRefusal, ConnectionState, CoreEvent, DaemonCommand, reply,
+};
 pub use server::{ClientId, IpcServer, Request, ServerOptions};
 
 /// The version string both ends compare in the hello exchange: the C++

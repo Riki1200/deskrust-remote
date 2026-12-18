@@ -362,7 +362,7 @@ pub(crate) fn banner(ui: &mut egui::Ui, tone: Tone, text: &str, dismiss: &str) -
                     ui.label(RichText::new(icon).color(color).size(16.0));
                     ui.add(egui::Label::new(RichText::new(text).color(p.text)).wrap());
                 },
-                |ui| icon_button(ui, "✕", dismiss).clicked(),
+                |ui| icon_button(ui, "×", dismiss).clicked(),
             )
             .1;
         });

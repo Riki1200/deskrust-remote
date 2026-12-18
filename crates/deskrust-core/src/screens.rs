@@ -16,6 +16,13 @@ pub(crate) enum Session {
     Unknown,
 }
 
+/// Whether opening the screen shows the user a permission dialog and
+/// waits for the answer: the Wayland portals do.
+#[must_use]
+pub(crate) fn asks_permission() -> bool {
+    matches!(detect(), Session::Wayland)
+}
+
 /// Same rule as the C++ core: Wayland when the session says so.
 #[must_use]
 pub(crate) fn detect() -> Session {

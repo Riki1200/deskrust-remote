@@ -74,6 +74,52 @@ impl ConnectionRefusal {
     }
 }
 
+/// Why connecting to the server failed, so the GUI can say what to check.
+/// Rust core only: the Qt GUI shows these lines as unknown and moves on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ConnectProblem {
+    /// The server computer answered, but nothing listens on the port.
+    Refused,
+    /// No route to the server, or it is down (also what macOS reports
+    /// when the app may not use the local network).
+    Unreachable,
+    /// No answer in time.
+    TimedOut,
+    /// The server's name could not be resolved.
+    NameNotFound,
+    /// The connection was made but the TLS handshake failed.
+    Tls,
+    Other,
+}
+
+impl ConnectProblem {
+    const ALL: [Self; 6] = [
+        Self::Refused,
+        Self::Unreachable,
+        Self::TimedOut,
+        Self::NameNotFound,
+        Self::Tls,
+        Self::Other,
+    ];
+
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Refused => "refused",
+            Self::Unreachable => "unreachable",
+            Self::TimedOut => "timedOut",
+            Self::NameNotFound => "nameNotFound",
+            Self::Tls => "tls",
+            Self::Other => "other",
+        }
+    }
+
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.key() == key)
+    }
+}
+
 /// What the core tells the GUI.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CoreEvent {
@@ -82,6 +128,11 @@ pub enum CoreEvent {
     ConnectionRefused(ConnectionRefusal),
     /// Client side: next connection attempt in this many seconds.
     RetryIn(u32),
+    /// Client side: why the last attempt failed (Rust core only).
+    ConnectFailed(ConnectProblem),
+    /// The desktop is asking the user to allow sharing (a Wayland portal
+    /// dialog); nothing happens until they answer (Rust core only).
+    WaitingForPermission,
     /// Client side: keyboard layouts the server has and this computer lacks.
     MissingKeyboardLayouts(String),
     /// SHA-256 of the peer certificate, upper-case hex without separators,
@@ -107,6 +158,8 @@ impl CoreEvent {
             Self::ConnectionState(s) => Line::with_args("connectionState", s.key()),
             Self::ConnectionRefused(r) => Line::with_args("connectionRefused", r.key()),
             Self::RetryIn(secs) => Line::with_args("retryIn", secs.to_string()),
+            Self::ConnectFailed(p) => Line::with_args("connectFailed", p.key()),
+            Self::WaitingForPermission => Line::new("waitingForPermission"),
             Self::MissingKeyboardLayouts(l) => {
                 Line::with_args("missingKeyboardLayouts", l.as_str())
             }
@@ -138,6 +191,8 @@ impl CoreEvent {
                         .map(|v| v.round() as u32)
                 })
                 .map(Self::RetryIn),
+            "connectFailed" => ConnectProblem::from_key(args).map(Self::ConnectFailed),
+            "waitingForPermission" => Some(Self::WaitingForPermission),
             "missingKeyboardLayouts" => Some(Self::MissingKeyboardLayouts(args.to_owned())),
             "peerFingerprint" => Some(Self::PeerFingerprint(args.to_owned())),
             "secureSocket" => Some(Self::SecureSocket(args.to_owned())),
@@ -241,6 +296,9 @@ mod tests {
             CoreEvent::ConnectionState(ConnectionState::Listening),
             CoreEvent::ConnectionRefused(ConnectionRefusal::UnknownClient),
             CoreEvent::RetryIn(3),
+            CoreEvent::ConnectFailed(ConnectProblem::Unreachable),
+            CoreEvent::ConnectFailed(ConnectProblem::NameNotFound),
+            CoreEvent::WaitingForPermission,
             CoreEvent::MissingKeyboardLayouts("de, fr".into()),
             CoreEvent::PeerFingerprint("AB01".into()),
             CoreEvent::SecureSocket("TLSv1.3".into()),

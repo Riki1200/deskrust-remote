@@ -9,7 +9,7 @@ pub use session::{
     KEEP_ALIVE_RATE, KEEP_ALIVES_UNTIL_DEATH, SessionConfig, SessionEnd, run_session,
 };
 
-use deskrust_ipc::{ConnectionState, CoreEvent};
+use deskrust_ipc::{ConnectProblem, ConnectionState, CoreEvent};
 use deskrust_net::{ClientSecurity, NetError, connect};
 use deskrust_platform::{ClientScreen, ScreenEvent};
 use std::sync::Arc;
@@ -169,6 +169,7 @@ pub async fn run_client<S: ClientScreen + ?Sized>(
             }
             Err(e) => {
                 log::warn!("failed to connect to server: {e}");
+                notify(CoreEvent::ConnectFailed(connect_problem(&e)));
                 notify(CoreEvent::ConnectionState(ConnectionState::Disconnected));
             }
         }
@@ -180,9 +181,115 @@ pub async fn run_client<S: ClientScreen + ?Sized>(
     }
 }
 
+/// `EHOSTDOWN`, which `std` does not map to an error kind. macOS returns it
+/// when the server is gone from the network and when the app may not use
+/// the local network.
+const EHOSTDOWN: i32 = if cfg!(windows) {
+    10064 // WSAEHOSTDOWN
+} else if cfg!(any(target_os = "linux", target_os = "android")) {
+    112
+} else {
+    64 // macOS and the BSDs
+};
+
+/// Windows' "no such host" and "name server not reachable".
+const WSAHOST_NOT_FOUND: i32 = 11001;
+const WSATRY_AGAIN: i32 = 11002;
+
+/// What went wrong, in terms of what the user can check.
+#[must_use]
+pub fn connect_problem(e: &NetError) -> ConnectProblem {
+    match e {
+        NetError::Timeout => ConnectProblem::TimedOut,
+        NetError::Tls(_) | NetError::NoPeerCertificate => ConnectProblem::Tls,
+        NetError::Io(io) => io_problem(io),
+        _ => ConnectProblem::Other,
+    }
+}
+
+fn io_problem(e: &std::io::Error) -> ConnectProblem {
+    use std::io::ErrorKind as K;
+    let raw = e.raw_os_error();
+    match e.kind() {
+        K::ConnectionRefused => ConnectProblem::Refused,
+        K::HostUnreachable | K::NetworkUnreachable | K::AddrNotAvailable => {
+            ConnectProblem::Unreachable
+        }
+        K::TimedOut => ConnectProblem::TimedOut,
+        // The TLS handshake read nothing: the other side is not a TLS
+        // server (or closed at once).
+        K::UnexpectedEof | K::ConnectionReset => ConnectProblem::Tls,
+        _ if raw == Some(EHOSTDOWN) => ConnectProblem::Unreachable,
+        _ if matches!(raw, Some(WSAHOST_NOT_FOUND | WSATRY_AGAIN))
+            || e.to_string().contains("failed to lookup address") =>
+        {
+            ConnectProblem::NameNotFound
+        }
+        _ => ConnectProblem::Other,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn connect_problems() {
+        use std::io::{Error, ErrorKind};
+        let io = |e: Error| connect_problem(&NetError::Io(e));
+        assert_eq!(
+            io(ErrorKind::ConnectionRefused.into()),
+            ConnectProblem::Refused
+        );
+        assert_eq!(
+            io(ErrorKind::HostUnreachable.into()),
+            ConnectProblem::Unreachable
+        );
+        assert_eq!(
+            io(Error::from_raw_os_error(EHOSTDOWN)),
+            ConnectProblem::Unreachable
+        );
+        assert_eq!(io(ErrorKind::UnexpectedEof.into()), ConnectProblem::Tls);
+        assert_eq!(
+            io(Error::other(
+                "failed to lookup address information: Name or service not known"
+            )),
+            ConnectProblem::NameNotFound
+        );
+        assert_eq!(
+            connect_problem(&NetError::Timeout),
+            ConnectProblem::TimedOut
+        );
+        assert_eq!(
+            io(ErrorKind::PermissionDenied.into()),
+            ConnectProblem::Other
+        );
+    }
+
+    #[tokio::test]
+    async fn a_closed_port_is_refused() {
+        // Bind and drop: nothing listens on that port any more.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let e = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap_err();
+        assert_eq!(connect_problem(&NetError::Io(e)), ConnectProblem::Refused);
+    }
+
+    #[tokio::test]
+    async fn an_unknown_name_is_not_found() {
+        let e = tokio::net::TcpStream::connect(("no-such-host.invalid", 24800))
+            .await
+            .unwrap_err();
+        assert_eq!(
+            connect_problem(&NetError::Io(e)),
+            ConnectProblem::NameNotFound
+        );
+    }
 
     #[test]
     fn scroll_like_cpp() {

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- When a client cannot connect, the home page says what to check: the
+  server is not sharing (refused), it cannot be reached (wrong address,
+  asleep, another network, or the Mac's Local Network permission), it does
+  not answer (firewall), its name is unknown (use the IP), or encryption
+  does not match.
+- While the desktop asks for permission to share (the Wayland dialog), the
+  home page shows "Waiting for permission" instead of "Waiting for
+  clients".
+- Accepting an unknown computer no longer starts sharing when the app was
+  stopped.
+- The close button of notices showed an empty box.
+
 ## v0.1.1 — 2026-12-18
 
 Fixes from the first tests on real computers, and the Windows service.

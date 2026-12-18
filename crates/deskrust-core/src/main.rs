@@ -239,6 +239,9 @@ async fn client_mode(settings: &Settings, dry_run: bool, notify: &Notifier) -> u
     log::info!("computer name: {}", options.session.name);
 
     let (events_tx, mut events) = tokio::sync::mpsc::unbounded_channel();
+    if !dry_run && screens::asks_permission() {
+        notify(CoreEvent::WaitingForPermission);
+    }
     let mut screen = match screens::open_client_screen(settings, events_tx, dry_run).await {
         Ok(screen) => screen,
         Err(e) => {
@@ -320,6 +323,9 @@ async fn server_mode(settings: &Settings, dry_run: bool, notify: &Notifier) -> u
     };
 
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    if !dry_run && screens::asks_permission() {
+        notify(CoreEvent::WaitingForPermission);
+    }
     let screen = match screens::open_server_screen(tx, dry_run).await {
         Ok(s) => s,
         Err(e) => {
