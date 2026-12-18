@@ -6,6 +6,9 @@
   core when the app opens" is now off by default and uses its own setting
   (`gui/startOnOpen`); Deskflow's `gui/startCoreWithGui`, which was on by
   default and came along with imported settings, is ignored.
+- macOS: the app declares why it needs the local network
+  (`NSLocalNetworkUsageDescription`), so macOS 15 asks for the Local
+  Network permission instead of failing with "Host is down".
 - A newly opened window ignores clicks and keys for one second: on Wayland
   it could receive the end of a click meant for the window under it and
   press Start (or Trust) on its own.

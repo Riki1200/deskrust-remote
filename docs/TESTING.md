@@ -100,6 +100,10 @@ To uninstall: `sudo dnf remove deskrust-remote`.
    - **Accessibility** (needed as client and as server);
    - **Input Monitoring** (needed as server).
 
+   - **Local Network** (macOS 15 and newer; needed as client and as
+     server). Without it, connecting fails with "Host is down" or "No route
+     to host" even though the other computer is on.
+
    Quit the app and open it again after changing these. If it still says the
    permission is missing, add `deskrust-remote-core` too: in the permission
    list press **+**, open the app with right-click → Show Package Contents,
