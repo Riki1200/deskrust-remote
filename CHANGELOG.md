@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Follows network changes at once. A client whose network changes (another
+  Wi-Fi, a hotspot, a cable plugged in) reconnects within about a second
+  instead of waiting for the server to stop answering, and a server drops a
+  client whose address went away. The home page shows the new IP address
+  within two seconds. All of it asks the operating system only and sends
+  nothing.
+
 ## v0.1.2 — 2026-12-18
 
 Clearer messages while setting up the first connection.

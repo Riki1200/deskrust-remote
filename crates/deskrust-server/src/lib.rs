@@ -196,6 +196,11 @@ async fn client_task(
     if let Some(v) = connection.tls_version() {
         notify(CoreEvent::SecureSocket(v.to_owned()));
     }
+    let lost = deskrust_net::netwatch::path_lost(
+        connection.local_addr(),
+        peer,
+        deskrust_net::netwatch::Watch::Address,
+    );
     let (mut reader, mut writer) = connection.split();
     let (name, minor, info) =
         match tokio::time::timeout(timeout, handshake(&mut reader, &mut writer, protocol)).await {
@@ -244,6 +249,7 @@ async fn client_task(
     tokio::select! {
         () = write => {}
         () = read => {}
+        () = lost => log::info!("client \"{name}\": this computer changed networks"),
     }
     let _ = to_server.send(FromClient::Gone(conn));
 }

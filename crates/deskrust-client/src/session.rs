@@ -52,6 +52,8 @@ pub enum SessionEnd {
     },
     /// Anything else: protocol error, timeout, I/O.
     Failed(String),
+    /// This computer changed networks; reconnect at once.
+    NetworkChanged,
 }
 
 /// Run a session on an established connection until it ends.
@@ -65,6 +67,11 @@ pub async fn run_session<S: ClientScreen + ?Sized>(
     config: &SessionConfig,
     notify: &Notifier,
 ) -> SessionEnd {
+    let lost = deskrust_net::netwatch::path_lost(
+        conn.local_addr(),
+        conn.peer_addr(),
+        deskrust_net::netwatch::Watch::Route,
+    );
     let (mut rx, mut tx) = conn.split();
     let minor = match handshake(&mut rx, &mut tx, config).await {
         Ok(minor) => minor,
@@ -76,7 +83,13 @@ pub async fn run_session<S: ClientScreen + ?Sized>(
         screen,
         enabled: false,
     };
-    let end = session.run(&mut rx, &mut tx, &mut screen, events).await;
+    let end = tokio::select! {
+        end = session.run(&mut rx, &mut tx, &mut screen, events) => end,
+        () = lost => {
+            log::info!("the network changed");
+            SessionEnd::NetworkChanged
+        }
+    };
     if matches!(end, SessionEnd::Failed(_)) {
         // Best effort, as the C++ does for protocol errors.
         let _ = tx.shutdown().await;

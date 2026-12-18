@@ -140,6 +140,7 @@ pub async fn run_client<S: ClientScreen + ?Sized>(
         {
             Ok(conn) => {
                 attempts = 0;
+                let mut network_changed = false;
                 if let Some(fp) = conn.peer_fingerprint() {
                     notify(CoreEvent::PeerFingerprint(fp.to_hex(false)));
                 }
@@ -151,12 +152,19 @@ pub async fn run_client<S: ClientScreen + ?Sized>(
                 match run_session(conn, screen, events, &options.session, notify).await {
                     SessionEnd::Closed => log::info!("disconnected from server"),
                     SessionEnd::Failed(why) => log::warn!("disconnected from server: {why}"),
+                    SessionEnd::NetworkChanged => {
+                        log::info!("reconnecting on the new network");
+                        network_changed = true;
+                    }
                     SessionEnd::Refused { reason, message } => {
                         log::warn!("connection refused: {message}");
                         notify(CoreEvent::ConnectionRefused(reason));
                     }
                 }
                 notify(CoreEvent::ConnectionState(ConnectionState::Disconnected));
+                if network_changed {
+                    continue;
+                }
             }
             Err(NetError::UntrustedPeer { fingerprint }) => {
                 log::warn!(

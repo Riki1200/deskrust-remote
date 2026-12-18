@@ -179,7 +179,7 @@ interface is missing from any language.
 |---|---|
 | `deskrust-protocol` | Messages, framing, handshake (protocol 1.0 to 1.8) |
 | `deskrust-config` | Settings file, screen layout, hotkey rules |
-| `deskrust-net` | TCP and TLS, certificates, trusted signatures |
+| `deskrust-net` | TCP and TLS, certificates, trusted signatures, network changes |
 | `deskrust-ipc` | Local link between the window and the core |
 | `deskrust-client`, `deskrust-server` | The two sides of a session |
 | `deskrust-platform` | Input capture and injection, clipboard, per system |

@@ -17,7 +17,8 @@ Everything that fails gets a short report (see [Reporting](#reporting-a-problem)
 5. [Test plan by pair](#5-test-plan-by-pair)
 6. [Known limitations](#6-known-limitations-not-bugs)
 7. [When the client cannot connect](#when-the-client-cannot-connect)
-8. [Reporting a problem](#reporting-a-problem)
+8. [When the router keeps the computers apart](#when-the-router-keeps-the-computers-apart)
+9. [Reporting a problem](#reporting-a-problem)
 
 ## 1. The computers
 
@@ -361,6 +362,56 @@ cases on one home network:
 
 On Linux, `ip neigh show <address>` shows `FAILED` or `INCOMPLETE` when
 nothing answers at that address on the local network.
+
+Before testing the network, check that the server is listening. On Linux
+`ss -ltn | grep 2480` must show `0.0.0.0:24800` (or the port you set). It
+only listens after Start and after you allow sharing in the desktop's
+dialog.
+
+## When the router keeps the computers apart
+
+**How to tell.** Run these on the client while the server is sharing:
+
+```sh
+ping -c 3 <router address>      # e.g. 192.168.100.1
+ping -c 3 <server address>
+```
+
+If the router answers and the server does not, and on the server
+`sudo tcpdump -ni <wifi interface> arp or icmp` shows nothing from the
+client, the router is dropping traffic between its Wi-Fi devices. No app
+can get through that on the local network. Ways around it, best first:
+
+1. **Turn the isolation off** in the router's page (often
+   `http://192.168.1.1` or `http://192.168.100.1`, the password is on its
+   label): under Wi-Fi / WLAN / Advanced look for "AP isolation",
+   "client isolation", "SSID isolation" or "Isolate". Use the main network
+   on both computers, not the guest one, and the same band (2.4 GHz or
+   5 GHz) if the router has one name per band.
+2. **Connect one computer to the router by cable.** Isolation is usually
+   only between Wi-Fi devices.
+3. **Connect the two computers with one cable**, no router involved. A
+   MacBook without an Ethernet port needs a USB-C or Thunderbolt to
+   Ethernet adapter. On Fedora, in Settings → Network → the wired
+   connection → IPv4, choose **Link-Local Only**; the Mac does the same by
+   itself when nothing hands it an address. Both get a `169.254.x.x`
+   address: connect to the server's.
+4. **The server's own Wi-Fi hotspot.** On Fedora: Settings → Wi-Fi → ⋮ →
+   Turn On Wi-Fi Hotspot, and join it from the client. Fedora is then
+   `10.42.0.1`. Fedora puts a hotspot in the firewall zone `nm-shared`,
+   which turns away new connections; open the port there with
+   `sudo firewall-cmd --zone=nm-shared --add-port=24800/tcp` (it lasts until
+   the next restart).
+5. **A phone's hotspot.** It often works, but some phones keep their
+   clients apart too: test with `ping` first.
+6. **A private overlay network** (WireGuard, Tailscale, ZeroTier): the
+   computers reach each other through it even when the router keeps them
+   apart, at the cost of more delay when it has to relay over the
+   internet. That software is not part of DeskRust Remote.
+
+DeskRust Remote follows a change of network by itself: the home page shows
+the new address within two seconds, a client reconnects within about a
+second, and a server keeps listening on every network without a restart.
 
 ## Reporting a problem
 

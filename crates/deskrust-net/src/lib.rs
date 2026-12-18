@@ -11,6 +11,7 @@
 pub mod connection;
 pub mod fingerprint;
 pub mod identity;
+pub mod netwatch;
 mod tls;
 
 pub use connection::{

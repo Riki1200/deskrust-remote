@@ -156,6 +156,8 @@ pub(crate) struct App {
     notice: Option<String>,
     own_fingerprint: Result<Fingerprint, String>,
     local_ip: Option<std::net::IpAddr>,
+    /// When [`Self::local_ip`] was last looked up.
+    local_ip_at: std::time::Instant,
     restart_when_stopped: bool,
     quitting: bool,
     last_tray_state: Option<(bool, String)>,
@@ -177,6 +179,10 @@ impl std::fmt::Debug for App {
 /// The address other computers reach this one at: the source address of
 /// the default route. Connecting a UDP socket sends nothing; 192.0.2.1 is a
 /// documentation address, so no real host is involved.
+/// How often the shown IP address is looked up again, so it follows a
+/// change of network (another Wi-Fi, a hotspot, a cable) at once.
+const LOCAL_IP_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
+
 fn local_ip() -> Option<std::net::IpAddr> {
     let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
     socket.connect("192.0.2.1:9").ok()?;
@@ -257,6 +263,7 @@ impl App {
             } else {
                 local_ip()
             },
+            local_ip_at: std::time::Instant::now(),
             restart_when_stopped: false,
             quitting: false,
             last_tray_state: None,
@@ -592,6 +599,22 @@ impl App {
             ));
         }
         text
+    }
+
+    /// Look the IP address up again every [`LOCAL_IP_EVERY`]. Sends nothing:
+    /// it only asks the system which address it would use.
+    fn refresh_local_ip(&mut self, ctx: &egui::Context) {
+        if self.screenshot.is_some() {
+            return;
+        }
+        let age = self.local_ip_at.elapsed();
+        if age >= LOCAL_IP_EVERY {
+            self.local_ip_at = std::time::Instant::now();
+            self.local_ip = local_ip();
+            ctx.request_repaint_after(LOCAL_IP_EVERY);
+        } else {
+            ctx.request_repaint_after(LOCAL_IP_EVERY.saturating_sub(age));
+        }
     }
 
     fn update_tray(&mut self) {
@@ -1458,6 +1481,7 @@ impl eframe::App for App {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.refresh_local_ip(ctx);
         self.handle_events();
         self.handle_tray(ctx);
         self.update_tray();

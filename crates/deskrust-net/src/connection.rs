@@ -478,6 +478,7 @@ pub struct Connection {
     pub reader: FrameReader,
     pub writer: FrameWriter,
     peer_addr: SocketAddr,
+    local_addr: Option<SocketAddr>,
     peer_fingerprint: Option<Fingerprint>,
     tls_version: Option<&'static str>,
 }
@@ -499,6 +500,12 @@ fn tls_version(stream: &Stream) -> Option<&'static str> {
 impl Connection {
     fn new(stream: Stream, peer_addr: SocketAddr, peer_fingerprint: Option<Fingerprint>) -> Self {
         let tls_version = tls_version(&stream);
+        let local_addr = match &stream {
+            Stream::Plain(s) => s.local_addr(),
+            Stream::Client(s) => s.get_ref().0.local_addr(),
+            Stream::Server(s) => s.get_ref().0.local_addr(),
+        }
+        .ok();
         let (r, w) = tokio::io::split(stream);
         Self {
             reader: FrameReader {
@@ -508,9 +515,15 @@ impl Connection {
             },
             writer: FrameWriter { half: w },
             peer_addr,
+            local_addr,
             peer_fingerprint,
             tls_version,
         }
+    }
+
+    /// Our end of the connection, for [`crate::netwatch`].
+    pub fn local_addr(&self) -> Option<SocketAddr> {
+        self.local_addr
     }
 
     /// `TLSv1.3` or `TLSv1.2`; `None` for a plain connection.
