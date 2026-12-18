@@ -730,16 +730,23 @@ mod tests {
     use super::*;
     use deskrust_protocol::keys::KEY_SHIFT_L;
 
-    fn us() -> Translator {
+    /// The US layout from the system's XKB data; `None` when it is not
+    /// installed (minimal containers), and the test is skipped.
+    fn us() -> Option<Translator> {
+        if !std::path::Path::new("/usr/share/X11/xkb/symbols/us").exists() {
+            return None;
+        }
         let mut t = Translator::default();
         t.set_keymap(crate::xkb::compile_layout_text("us").as_bytes())
             .unwrap();
-        t
+        Some(t)
     }
 
     #[test]
     fn keys_follow_modifiers() {
-        let mut t = us();
+        let Some(mut t) = us() else {
+            return;
+        };
         // evdev 30 = KEY_A, 42 = KEY_LEFTSHIFT, 3 = KEY_2
         assert_eq!(
             t.key(30, true),

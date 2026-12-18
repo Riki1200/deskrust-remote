@@ -144,8 +144,16 @@ async fn large_frame_survives_tls() {
     let (_s_rx, mut s_tx) = server.unwrap().split();
     // Bigger than a TLS record and than the reader's buffer.
     let big: Vec<u8> = (0..1_000_000u32).map(|i| (i % 251) as u8).collect();
-    s_tx.send_frame(&big).await.unwrap();
-    assert_eq!(c_rx.next_frame().await.unwrap().unwrap(), big);
+    // Send and receive at the same time: a frame this big does not fit in
+    // the socket buffers of macOS and Windows, so writing it first and
+    // reading it afterwards would wait forever there.
+    let (sent, got) = tokio::time::timeout(Duration::from_secs(60), async {
+        tokio::join!(s_tx.send_frame(&big), c_rx.next_frame())
+    })
+    .await
+    .expect("the frame did not arrive in time");
+    sent.unwrap();
+    assert_eq!(got.unwrap().unwrap(), big);
 }
 
 #[tokio::test]
