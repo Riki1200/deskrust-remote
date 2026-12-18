@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.1.3 — 2026-12-18
+
+Follows a change of network.
 
 - Follows network changes at once. A client whose network changes (another
   Wi-Fi, a hotspot, a cable plugged in) reconnects within about a second
