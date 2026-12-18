@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.1.2 — 2026-12-18
+
+Clearer messages while setting up the first connection.
 
 - When a client cannot connect, the home page says what to check: the
   server is not sharing (refused), it cannot be reached (wrong address,
