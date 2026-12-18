@@ -1,0 +1,23 @@
+[package]
+name = "deskflow-server"
+description = "Deskflow server: shares this computer's keyboard and mouse with its clients"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+deskflow-protocol = { path = "../deskflow-protocol" }
+deskflow-config = { path = "../deskflow-config" }
+deskflow-net = { path = "../deskflow-net" }
+deskflow-ipc = { path = "../deskflow-ipc" }
+deskflow-platform = { path = "../deskflow-platform", default-features = false }
+tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
+log = "0.4"
+
+[dev-dependencies]
+deskflow-client = { path = "../deskflow-client" }
+tokio = { version = "1", features = ["sync", "time", "macros", "rt", "rt-multi-thread", "net", "io-util"] }
+
+[lints]
+workspace = true

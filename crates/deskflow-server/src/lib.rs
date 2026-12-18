@@ -1,0 +1,383 @@
+//! Deskflow server: accepts clients and moves the shared keyboard and mouse
+//! between them (C++ `Server`, `ClientListener`, `ClientProxy*`).
+//!
+//! [`state::Server`] decides; this module does the networking: one task
+//! per client connection (handshake, keepalive, clipboard reassembly) and
+//! one loop that owns the state and feeds it events in order.
+
+pub mod state;
+
+pub use state::{ClientHandle, Notifier, Refusal, Server};
+
+use deskflow_config::ServerConfig;
+use deskflow_ipc::{ConnectionState, CoreEvent};
+use deskflow_net::{FrameReader, FrameWriter, Listener, NetError, ServerSecurity};
+use deskflow_platform::{ServerScreen, ServerScreenEvent};
+use deskflow_protocol::clipboard::{Assembler, ClipboardData, Progress};
+use deskflow_protocol::hello::{
+    CLIENT_MIN_MINOR, Hello, HelloBack, NetworkProtocol, PROTOCOL_MAJOR, PROTOCOL_MINOR,
+};
+use deskflow_protocol::message::{ClipboardId, Message, ScreenInfo};
+use std::net::SocketAddr;
+use std::time::{Duration, Instant};
+use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
+
+/// Keepalive period (C++ `kKeepAliveRate`).
+pub const KEEP_ALIVE_RATE: Duration = Duration::from_secs(3);
+/// Missed keepalives before a client is dropped (C++ `kKeepAlivesUntilDeath`).
+pub const KEEP_ALIVES_UNTIL_DEATH: u32 = 3;
+/// Largest clipboard accepted from a client.
+const MAX_CLIPBOARD: usize = 64 << 20;
+
+/// How the server listens.
+#[derive(Debug, Clone)]
+pub struct ServerOptions {
+    pub address: SocketAddr,
+    pub security: ServerSecurity,
+    pub protocol: NetworkProtocol,
+    /// TLS plus hello/info exchange.
+    pub handshake_timeout: Duration,
+}
+
+/// A connection, from the client task to the server loop.
+#[derive(Debug)]
+enum FromClient {
+    Ready {
+        conn: u64,
+        name: String,
+        info: ScreenInfo,
+        tx: UnboundedSender<Message>,
+        refuse: tokio::sync::oneshot::Sender<Option<Message>>,
+    },
+    Info(u64, ScreenInfo),
+    Grab(u64, ClipboardId, u32),
+    Clipboard(u64, ClipboardId, u32, ClipboardData),
+    Gone(u64),
+}
+
+/// Listen and serve until the screen's event stream ends or `stop` fires.
+///
+/// # Errors
+/// The address cannot be bound.
+pub async fn run_server<S: ServerScreen>(
+    config: ServerConfig,
+    name: &str,
+    screen: S,
+    mut screen_events: UnboundedReceiver<ServerScreenEvent>,
+    options: ServerOptions,
+    notify: Notifier,
+) -> Result<(), NetError> {
+    let listener = Listener::bind(options.address, &options.security).await?;
+    log::info!(
+        "started server, waiting for clients on {}",
+        listener.local_addr()?
+    );
+    notify(CoreEvent::ConnectionState(ConnectionState::Listening));
+    let mut server = Server::new(config, name, screen, notify.clone());
+
+    let (from_tx, mut from_rx) = mpsc::unbounded_channel::<FromClient>();
+    // Connection id → client name, once adopted.
+    let mut names: std::collections::HashMap<u64, String> = std::collections::HashMap::new();
+    let mut next_conn = 0u64;
+
+    loop {
+        let deadline = server.deadline();
+        tokio::select! {
+            accepted = listener.accept() => {
+                let incoming = match accepted {
+                    Ok(i) => i,
+                    Err(e) => {
+                        log::warn!("accept failed: {e}");
+                        continue;
+                    }
+                };
+                next_conn += 1;
+                tokio::spawn(client_task(
+                    next_conn,
+                    incoming,
+                    options.protocol,
+                    options.handshake_timeout,
+                    from_tx.clone(),
+                    notify.clone(),
+                ));
+            }
+            Some(msg) = from_rx.recv() => match msg {
+                FromClient::Ready { conn, name, info, tx, refuse } => {
+                    match server.add_client(&name, ClientHandle { tx, info }) {
+                        Ok(canonical) => {
+                            names.insert(conn, canonical);
+                            let _ = refuse.send(None);
+                        }
+                        Err(Refusal::UnknownClient) => {
+                            let _ = refuse.send(Some(Message::UnknownClient));
+                        }
+                        Err(Refusal::AlreadyConnected) => {
+                            let _ = refuse.send(Some(Message::Busy));
+                        }
+                    }
+                }
+                FromClient::Info(conn, info) => {
+                    if let Some(n) = names.get(&conn) {
+                        server.client_info(&n.clone(), info);
+                    }
+                }
+                FromClient::Grab(conn, id, seq) => {
+                    if let Some(n) = names.get(&conn) {
+                        server.client_grab_clipboard(&n.clone(), id, seq);
+                    }
+                }
+                FromClient::Clipboard(conn, id, seq, data) => {
+                    if let Some(n) = names.get(&conn) {
+                        server.client_clipboard(&n.clone(), id, seq, data);
+                    }
+                }
+                FromClient::Gone(conn) => {
+                    if let Some(n) = names.remove(&conn) {
+                        server.remove_client(&n);
+                    }
+                }
+            },
+            event = screen_events.recv() => match event {
+                Some(event) => server.on_event(event, Instant::now()),
+                None => {
+                    log::info!("the server screen closed");
+                    break;
+                }
+            },
+            () = sleep_until(deadline) => server.on_timer(Instant::now()),
+        }
+    }
+    server.primary().disable();
+    Ok(())
+}
+
+async fn sleep_until(deadline: Option<Instant>) {
+    match deadline {
+        Some(d) => tokio::time::sleep_until(d.into()).await,
+        None => std::future::pending().await,
+    }
+}
+
+async fn client_task(
+    conn: u64,
+    incoming: deskflow_net::Incoming,
+    protocol: NetworkProtocol,
+    timeout: Duration,
+    to_server: UnboundedSender<FromClient>,
+    notify: Notifier,
+) {
+    let peer = incoming.peer_addr();
+    log::info!("accepted client connection from {peer}");
+    let connection = match incoming.handshake(timeout).await {
+        Ok(c) => c,
+        Err(NetError::UntrustedPeer { fingerprint }) => {
+            log::warn!(
+                "client {peer} is not trusted: fingerprint {}",
+                fingerprint.to_hex(true)
+            );
+            notify(CoreEvent::PeerFingerprint(fingerprint.to_hex(false)));
+            return;
+        }
+        Err(e) => {
+            log::warn!("client {peer}: {e}");
+            return;
+        }
+    };
+    if let Some(fp) = connection.peer_fingerprint() {
+        notify(CoreEvent::PeerFingerprint(fp.to_hex(false)));
+    }
+    let (mut reader, mut writer) = connection.split();
+    let (name, minor, info) =
+        match tokio::time::timeout(timeout, handshake(&mut reader, &mut writer, protocol)).await {
+            Ok(Ok(v)) => v,
+            Ok(Err(e)) => {
+                log::warn!("client {peer}: {e}");
+                let _ = writer.shutdown().await;
+                return;
+            }
+            Err(_) => {
+                log::warn!("client {peer} did not finish the handshake in time");
+                let _ = writer.shutdown().await;
+                return;
+            }
+        };
+
+    let (tx, rx) = mpsc::unbounded_channel();
+    let (refuse_tx, refuse_rx) = tokio::sync::oneshot::channel();
+    if to_server
+        .send(FromClient::Ready {
+            conn,
+            name: name.clone(),
+            info,
+            tx,
+            refuse: refuse_tx,
+        })
+        .is_err()
+    {
+        return;
+    }
+    if let Ok(Some(refusal)) = refuse_rx.await {
+        let _ = writer.send_message(&refusal, minor).await;
+        let _ = writer.shutdown().await;
+        return;
+    }
+
+    let write = writer_loop(writer, rx, minor);
+    let read = reader_loop(conn, &name, reader, minor, &to_server);
+    tokio::select! {
+        () = write => {}
+        () = read => {}
+    }
+    let _ = to_server.send(FromClient::Gone(conn));
+}
+
+/// `Hello` → `HelloBack` → `QINF` → `DINF` → `CIAK` (C++ `ClientProxyUnknown`
+/// and `ClientProxy1_0::parseHandshakeMessage`).
+async fn handshake(
+    reader: &mut FrameReader,
+    writer: &mut FrameWriter,
+    protocol: NetworkProtocol,
+) -> Result<(String, u16, ScreenInfo), String> {
+    writer
+        .send_frame(&Hello::current(protocol).encode())
+        .await
+        .map_err(|e| e.to_string())?;
+    let frame = reader
+        .next_frame()
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("closed before saying hello")?;
+    let back = HelloBack::decode(&frame).map_err(|e| format!("bad hello: {e}"))?;
+    if back.protocol != protocol {
+        let _ = writer.send_message(&Message::Bad, PROTOCOL_MINOR).await;
+        return Err("client speaks a different protocol".into());
+    }
+    if back.major != PROTOCOL_MAJOR || back.minor > PROTOCOL_MINOR || back.minor < CLIENT_MIN_MINOR
+    {
+        let _ = writer
+            .send_message(
+                &Message::Incompatible {
+                    major: PROTOCOL_MAJOR,
+                    minor: PROTOCOL_MINOR,
+                },
+                PROTOCOL_MINOR,
+            )
+            .await;
+        return Err(format!(
+            "client \"{}\" has incompatible version {}.{}",
+            back.name, back.major, back.minor
+        ));
+    }
+    let minor = back.minor;
+    writer
+        .send_message(&Message::QueryInfo, minor)
+        .await
+        .map_err(|e| e.to_string())?;
+    loop {
+        match reader.next_message(minor).await {
+            Ok(Some(Message::Info(info))) => {
+                writer
+                    .send_message(&Message::InfoAck, minor)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                return Ok((back.name, minor, info));
+            }
+            Ok(Some(Message::Noop | Message::KeepAlive)) => {}
+            Ok(Some(other)) => return Err(format!("unexpected {other:?} during handshake")),
+            Ok(None) => return Err("closed during handshake".into()),
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+}
+
+async fn writer_loop(mut writer: FrameWriter, mut rx: UnboundedReceiver<Message>, minor: u16) {
+    let mut keepalive = tokio::time::interval(KEEP_ALIVE_RATE);
+    keepalive.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        let msg = tokio::select! {
+            m = rx.recv() => match m {
+                Some(m) => m,
+                None => {
+                    // Removed by the server: say goodbye.
+                    let _ = writer.send_message(&Message::Close, minor).await;
+                    let _ = writer.shutdown().await;
+                    return;
+                }
+            },
+            _ = keepalive.tick() => Message::KeepAlive,
+        };
+        if msg.min_minor() > minor {
+            continue; // e.g. relative moves for a 1.1 client
+        }
+        if let Err(e) = writer.send_message(&msg, minor).await {
+            log::warn!("cannot write to client: {e}");
+            return;
+        }
+    }
+}
+
+async fn reader_loop(
+    conn: u64,
+    name: &str,
+    mut reader: FrameReader,
+    minor: u16,
+    to_server: &UnboundedSender<FromClient>,
+) {
+    let death = KEEP_ALIVE_RATE * KEEP_ALIVES_UNTIL_DEATH;
+    let mut assembler = Assembler::new(MAX_CLIPBOARD);
+    loop {
+        let msg = match tokio::time::timeout(death, reader.next_message(minor)).await {
+            Err(_) => {
+                log::warn!("client \"{name}\" is dead");
+                return;
+            }
+            Ok(Ok(Some(m))) => m,
+            Ok(Ok(None)) => return,
+            Ok(Err(e)) => {
+                log::warn!("client \"{name}\": {e}");
+                return;
+            }
+        };
+        let sent = match msg {
+            Message::Info(info) => to_server.send(FromClient::Info(conn, info)),
+            Message::GrabClipboard { id, seq } => to_server.send(FromClient::Grab(conn, id, seq)),
+            Message::Clipboard {
+                id,
+                seq,
+                mark,
+                data,
+            } => match assembler.push(id, seq, mark, &data) {
+                Progress::Finished {
+                    id,
+                    seq,
+                    data: bytes,
+                } => {
+                    let (data, warning) = ClipboardData::unmarshal(&bytes);
+                    if let Some(w) = warning {
+                        log::warn!("clipboard from \"{name}\": {w:?}");
+                    }
+                    to_server.send(FromClient::Clipboard(conn, id, seq, data))
+                }
+                Progress::Error(e) => {
+                    log::warn!("clipboard from \"{name}\": {e:?}");
+                    Ok(())
+                }
+                Progress::Oversize { announced, limit } => {
+                    log::warn!(
+                        "clipboard from \"{name}\" is {announced} bytes, over {limit}: dropped"
+                    );
+                    Ok(())
+                }
+                Progress::Started | Progress::InProgress => Ok(()),
+            },
+            Message::Noop | Message::KeepAlive => Ok(()),
+            other => {
+                log::debug!("client \"{name}\" sent {other:?}");
+                Ok(())
+            }
+        };
+        if sent.is_err() {
+            return;
+        }
+    }
+}

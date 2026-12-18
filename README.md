@@ -1,0 +1,136 @@
+# Deskflow in Rust
+
+Rewrite of Deskflow in Rust, one crate at a time. The C++ tree stays the
+shipping product and the reference specification until each Rust part
+reaches parity.
+
+## Rules
+
+- **No C or C++ code**: no `-sys` crates that compile C, no `build.rs` that
+  compiles C, no linking against C libraries (OpenSSL, libei, libportal,
+  libX11, Qt).
+- **No `unsafe`**, with one exception: `crates/deskflow-platform/src/mswin/sys.rs`,
+  the Windows system calls. The workspace denies `unsafe_code`; that file
+  alone allows it, and each block there says why the call is sound.
+- **MSRV 1.87**: the floor of the pure-Rust crypto stack. Debian 13 ships
+  1.85, so its packages are built with a rustup toolchain; the other distros
+  in the CI matrix ship 1.87 or newer. `deskflow-protocol` and
+  `deskflow-config` alone still build with 1.85. Clippy's `incompatible_msrv`
+  lint enforces it.
+- **Compatibility**: the wire protocol must stay byte-for-byte compatible with
+  Deskflow, Barrier, Input Leap and Synergy 1, and the settings files must be
+  the ones the current GUI writes.
+
+The operating system boundary is the one exception to "no C API": Windows and
+macOS only expose input injection, hooks and the clipboard through their
+system APIs. On Windows those calls go through `windows-sys` (Rust
+declarations and import libraries, no C code), all in `mswin/sys.rs`. On
+Linux and the BSDs the protocols are spoken directly in Rust (X11 via
+`x11rb`, libei via `reis`, portals via `zbus`/`ashpd`), with no C library
+involved.
+
+## Crates
+
+| Crate | Contents | Status |
+|---|---|---|
+| `deskflow-protocol` | Framing, handshake, messages 1.0–1.8, clipboard chunks, key names. No I/O, no dependencies. | done |
+| `deskflow-config` | QSettings INI reader, typed `Deskflow.conf`, server layout and hotkey rule parser. | done |
+| `deskflow-net` | TLS (rustls + pure-Rust crypto), certificate generation, fingerprint database, client/server connections. | done |
+| `deskflow-ipc` | Line protocol between the GUI, the core and the daemon: Unix socket or named pipe, as `QLocalServer` places them. | done |
+| `deskflow-client` | Client session: handshake, keep-alive, input replay, clipboard, reconnection. | done |
+| `deskflow-server` | Server: screen switching, jump zones, switch delay and double tap, corners, locking, clipboard ownership, hotkey rules; TLS listener and per-client sessions. | done |
+| `deskflow-platform` | Screen backends (below) and the shared keyboard logic. | X11 and Windows done, Wayland done but not tried live, macOS missing |
+| `deskflow-core` | The `deskflow-core` binary the GUI starts: `server` or `client`, IPC, logging. | done |
+
+Not started: the GUI (still the Qt one, which drives this core through IPC),
+the Windows daemon/service, and macOS.
+
+## Platform backends
+
+| Backend | Client (inject) | Server (capture) | Tested |
+|---|---|---|---|
+| X11 (`x11`) | XTEST, XFIXES selections | XInput2 raw motion, grabs | live, against an Xwayland server |
+| Wayland (`ei`, `ei_capture`) | libei sender via the RemoteDesktop portal | libei receiver via the InputCapture portal | client against a fake compositor in tests; neither side tried on a real desktop yet |
+| Windows (`mswin`) | `SendInput`, layout-aware keys, Unicode fallback | low-level hooks, hidden parked cursor | compiles for x64 and ARM64; the logic (`win_keys`) is unit tested on every platform; **not yet run on Windows** |
+| macOS | — | — | — |
+
+### Windows
+
+- `win_keys` holds everything that needs no system call, ported from
+  `MSWindowsKeyState`, `MSWindowsHook`, `MSWindowsDesks` and the clipboard
+  converters: the virtual-key table, the key map built from a layout, key
+  translation and modifier state for the hook, mouse buttons, wheel and
+  coordinates, `CF_UNICODETEXT` and CF_HTML. Tests run it against fake US
+  and German layouts.
+- `mswin` is the backend: one thread with a hidden window (clipboard and
+  display notifications) and, on a server, the low-level hooks.
+- The client types characters its layout lacks with `KEYEVENTF_UNICODE`; the
+  C++ client drops them.
+- Missing compared to C++: the secure desktop (UAC prompts, logon screen)
+  and Ctrl+Alt+Del, which need the daemon running as a service; the
+  screensaver; switching the client's keyboard layout to the server's;
+  hotkeys while the cursor is on the server; bitmaps on the clipboard.
+
+## TLS
+
+Same model as the C++ `SecureSocket`: self-signed certificates, peers
+identified by the SHA-256 fingerprint of their certificate, stored as
+`v2:sha256:<hex>` lines in `tls/trusted-servers` and `tls/trusted-clients`.
+
+- Crypto: `rustls` with the `rustls-rustcrypto` provider, so no C or assembly
+  (`ring`, `aws-lc-rs`, OpenSSL). That provider is a pre-release and has not
+  had an independent audit; the protocol logic is rustls's own.
+- TLS 1.2 and 1.3. The client always presents its certificate; the server
+  either does not ask (`Encrypted`) or requires one and checks it
+  (`PeerAuth`), as with the C++ "check peer fingerprints" setting.
+- New identities are ECDSA P-256 (CN `Deskflow`, 365 days, key and
+  certificate in one PEM, written with mode 0600). Existing RSA
+  `deskflow.pem` files made by the C++ version load unchanged and keep their
+  fingerprint, so already-trusted computers stay trusted.
+- An unknown peer fails with `NetError::UntrustedPeer { fingerprint }`, which
+  the GUI shows to the user. A trust file that exists but holds no valid
+  fingerprint is an error, as in C++.
+- Checked against OpenSSL 3.5 in both directions (TLS 1.2 and 1.3), with RSA
+  and ECDSA certificates and mandatory client certificates.
+
+## Build
+
+```sh
+cd rust
+cargo test --workspace
+cargo clippy --workspace --all-targets
+cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu
+cargo run -p deskflow-config --example check-config  # reads your real config
+cargo run -p deskflow-net --example cert-fingerprint -- PATH/tls/deskflow.pem
+cargo run -p deskflow-core -- client --dry-run       # prints what a server sends
+```
+
+`deskflow-core server` and `deskflow-core client` read the same
+`Deskflow.conf` (and, for the server, the layout file) as the C++ core.
+
+## Bugs found in the C++ while porting
+
+The Rust code does not reproduce these. Each one is covered by a test.
+
+| C++ location | Bug | Rust behaviour |
+|---|---|---|
+| `server/Config.cpp` `isValidComputerName` | Loop condition `b == name.size()` is false on entry, so every non-empty name is accepted. | GUI rule `[A-Za-z0-9_.-]{1,255}`. |
+| `server/Config.cpp` `readSectionOptions` | Looks for `mousepress` instead of `mousebutton` and skips `connect`, so those rules are silently ignored. | Both are read. |
+| `server/Config.cpp` `readSectionOptions` | Global options from the settings are only applied if the file has an options section. | Always applied. |
+| `server/InputFilter.cpp` | `switchToNextScreen()` is written with `()`, which the parser rejects. | Written without, both accepted. |
+| `server/Config.cpp` `parseNameWithArgs` | `right junk = x` drops a character instead of failing. | Error `expected =`. |
+| `server/Config.cpp` `parseInterval` | `strtod` accepts `nan`, which passes every range check. | Rejected. |
+| `server/Config.cpp` `parseMouse` | Buttons are truncated to 8 bits (`257` becomes `1`). | Values above 255 rejected. |
+| `deskflow/ProtocolUtil.cpp` `vreadf` | The string length limit checks the format width (always 0), not the received length. | Received length checked. |
+| `deskflow/ProtocolTypes.h` | The `DSOP` example shows a count of 2 for 4 values; the code writes 4. | Follows the code. |
+| `server/Server.cpp` `getNeighbor` | `for (;;)` over linked screens with no cycle check: a ring of screens none of which is connected hangs the server (its own comment says it should stop). | Gives up after 64 hops. |
+
+Found by reading the Windows code; not yet reproduced on a Windows machine.
+The Rust side of the first and the last is unit tested; the second is a
+system call, checked against the API documentation only.
+
+| C++ location | Bug | Rust behaviour |
+|---|---|---|
+| `platform/MSWindowsDesks.cpp` `deskMouseMove` | Absolute moves are scaled to the primary monitor only and cast to `DWORD`, so a monitor left of or above the primary (negative coordinates) gets wrong positions. | `MOUSEEVENTF_VIRTUALDESK`, scaled to the whole desktop, clamped. |
+| `platform/MSWindowsDesks.cpp` `deskMouseRelativeMove` | `SPI_SETMOUSESPEED` takes the speed as the pointer argument; the C++ passes a pointer to it. Relative moves then keep the user's pointer speed instead of 1:1. | Speed 10 (1:1) set and restored. |
+| `platform/MSWindowsHook.cpp`, `MSWindowsDesks.cpp` | Horizontal wheel deltas are passed through as Windows reports them (positive = right), while X11 and macOS use positive = left, so horizontal scrolling between Windows and the others is reversed. | Sign flipped on Windows, both ways. |

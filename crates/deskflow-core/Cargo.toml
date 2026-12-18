@@ -1,0 +1,25 @@
+[package]
+name = "deskflow-core"
+description = "Deskflow core: the server or client process the GUI starts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "deskflow-core"
+path = "src/main.rs"
+
+[dependencies]
+deskflow-protocol = { path = "../deskflow-protocol" }
+deskflow-config = { path = "../deskflow-config" }
+deskflow-net = { path = "../deskflow-net" }
+deskflow-ipc = { path = "../deskflow-ipc" }
+deskflow-platform = { path = "../deskflow-platform" }
+deskflow-client = { path = "../deskflow-client" }
+deskflow-server = { path = "../deskflow-server" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "sync", "time"] }
+log = { version = "0.4", features = ["std"] }
+
+[lints]
+workspace = true

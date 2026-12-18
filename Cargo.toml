@@ -1,0 +1,28 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+# 1.87 is the floor of the pure-Rust crypto stack used by deskflow-net
+# (rustls-rustcrypto, ecdsa, rsa, crypto-bigint). Debian 13 ships 1.85, so its
+# packages are built with a rustup toolchain in CI; every other distro in the
+# CI matrix (Ubuntu, Fedora, openSUSE, Arch, FreeBSD, Flatpak) has 1.87 or newer.
+# deskflow-protocol and deskflow-config alone still build with 1.85.
+rust-version = "1.87"
+license = "GPL-2.0-only"
+
+[workspace.lints.rust]
+# deny, not forbid: the Windows backend's system calls
+# (crates/deskflow-platform/src/mswin/sys.rs) are the one allowed exception.
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = true
+codegen-units = 1

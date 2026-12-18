@@ -1,0 +1,21 @@
+[package]
+name = "deskflow-client"
+description = "Deskflow client: connects to a server and replays its input on this computer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+deskflow-protocol = { path = "../deskflow-protocol" }
+deskflow-net = { path = "../deskflow-net" }
+deskflow-ipc = { path = "../deskflow-ipc" }
+deskflow-platform = { path = "../deskflow-platform" }
+tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
+log = "0.4"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["sync", "time", "macros", "rt", "net", "io-util"] }
+
+[lints]
+workspace = true
