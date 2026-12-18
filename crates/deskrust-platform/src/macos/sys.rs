@@ -5,7 +5,9 @@
 #![allow(unsafe_code)]
 
 use crate::Rect;
-use objc2_app_kit::{NSPasteboard, NSPasteboardTypeHTML, NSPasteboardTypeString};
+use objc2_app_kit::{
+    NSPasteboard, NSPasteboardTypeHTML, NSPasteboardTypePNG, NSPasteboardTypeString,
+};
 use objc2_core_foundation::{CFMachPort, CFRetained, CFRunLoop, CGPoint, kCFRunLoopCommonModes};
 use objc2_core_graphics::{
     CGAssociateMouseAndMouseCursorPosition, CGDirectDisplayID, CGDisplayBounds,
@@ -14,7 +16,7 @@ use objc2_core_graphics::{
     CGEventTapProxy, CGEventType, CGGetActiveDisplayList, CGMainDisplayID, CGMouseButton,
     CGScrollEventUnit, CGWarpMouseCursorPosition,
 };
-use objc2_foundation::NSString;
+use objc2_foundation::{NSData, NSString};
 use std::ffi::c_void;
 use std::ptr::NonNull;
 
@@ -395,30 +397,55 @@ pub(crate) fn pasteboard_change_count() -> isize {
     objc2::rc::autoreleasepool(|_| NSPasteboard::generalPasteboard().changeCount())
 }
 
-/// Text and HTML on the general pasteboard.
-pub(crate) fn pasteboard_read() -> (Option<String>, Option<String>) {
+/// What the general pasteboard holds, in the formats we exchange.
+#[derive(Debug, Default)]
+pub(crate) struct Pasteboard {
+    pub(crate) text: Option<String>,
+    pub(crate) html: Option<String>,
+    pub(crate) png: Option<Vec<u8>>,
+}
+
+/// Read the general pasteboard.
+pub(crate) fn pasteboard_read() -> Pasteboard {
     objc2::rc::autoreleasepool(|_| {
         let pb = NSPasteboard::generalPasteboard();
         // SAFETY: reading AppKit's immutable type-name constants.
-        let (text_type, html_type) = unsafe { (NSPasteboardTypeString, NSPasteboardTypeHTML) };
-        let text = pb.stringForType(text_type).map(|s| s.to_string());
-        let html = pb.stringForType(html_type).map(|s| s.to_string());
-        (text, html)
+        let (text_type, html_type, png_type) = unsafe {
+            (
+                NSPasteboardTypeString,
+                NSPasteboardTypeHTML,
+                NSPasteboardTypePNG,
+            )
+        };
+        Pasteboard {
+            text: pb.stringForType(text_type).map(|s| s.to_string()),
+            html: pb.stringForType(html_type).map(|s| s.to_string()),
+            png: pb.dataForType(png_type).map(|d| d.to_vec()),
+        }
     })
 }
 
 /// Replace the general pasteboard; returns its new change count.
-pub(crate) fn pasteboard_write(text: Option<&str>, html: Option<&str>) -> isize {
+pub(crate) fn pasteboard_write(contents: &Pasteboard) -> isize {
     objc2::rc::autoreleasepool(|_| {
         let pb = NSPasteboard::generalPasteboard();
         // SAFETY: reading AppKit's immutable type-name constants.
-        let (text_type, html_type) = unsafe { (NSPasteboardTypeString, NSPasteboardTypeHTML) };
+        let (text_type, html_type, png_type) = unsafe {
+            (
+                NSPasteboardTypeString,
+                NSPasteboardTypeHTML,
+                NSPasteboardTypePNG,
+            )
+        };
         pb.clearContents();
-        if let Some(t) = text {
+        if let Some(t) = &contents.text {
             pb.setString_forType(&NSString::from_str(t), text_type);
         }
-        if let Some(h) = html {
+        if let Some(h) = &contents.html {
             pb.setString_forType(&NSString::from_str(h), html_type);
+        }
+        if let Some(png) = &contents.png {
+            pb.setData_forType(Some(&NSData::with_bytes(png)), png_type);
         }
         pb.changeCount()
     })

@@ -7,14 +7,13 @@
 //! - Server: a CoreGraphics event tap watches the keyboard and mouse. While
 //!   another screen has the cursor, events are swallowed and relayed; the
 //!   cursor is frozen and hidden.
-//! - Clipboard: the general pasteboard (text and HTML), watched by polling
-//!   its change count.
+//! - Clipboard: the general pasteboard (text, HTML and PNG images), watched
+//!   by polling its change count.
 //!
 //! Both need the Accessibility permission (System Settings > Privacy &
 //! Security), and the server also Input Monitoring.
 //!
-//! Not done yet: images on the clipboard, keyboard layout sync, the
-//! screensaver, dead keys typed on the server's own keyboard (the text the
+//! Not done yet: TIFF-only images on the clipboard, dead keys typed on the server's own keyboard (the text the
 //! system reports for them is empty; the US key is sent instead).
 
 mod sys;
@@ -69,14 +68,21 @@ fn read_clipboard(id: ClipboardId) -> Option<ClipboardData> {
     if id != 0 {
         return None; // macOS has no primary selection
     }
-    let (text, html) = sys::pasteboard_read();
+    let pb = sys::pasteboard_read();
     let mut data = ClipboardData::default();
-    if let Some(t) = text {
+    if let Some(t) = pb.text {
         data.formats
             .insert(Format::Text, t.replace("\r\n", "\n").into_bytes());
     }
-    if let Some(h) = html {
+    if let Some(h) = pb.html {
         data.formats.insert(Format::Html, h.into_bytes());
+    }
+    if let Some(dib) = pb
+        .png
+        .as_deref()
+        .and_then(crate::clipboard_image::dib_from_png)
+    {
+        data.formats.insert(Format::Bitmap, dib);
     }
     Some(data)
 }
@@ -85,15 +91,20 @@ fn write_clipboard(id: ClipboardId, data: &ClipboardData, ours: &AtomicIsize) {
     if id != 0 {
         return;
     }
-    let text = data
-        .formats
-        .get(&Format::Text)
-        .map(|t| String::from_utf8_lossy(t).into_owned());
-    let html = data
-        .formats
-        .get(&Format::Html)
-        .map(|h| String::from_utf8_lossy(h).into_owned());
-    let count = sys::pasteboard_write(text.as_deref(), html.as_deref());
+    let text = |f: Format| {
+        data.formats
+            .get(&f)
+            .map(|t| String::from_utf8_lossy(t).into_owned())
+    };
+    let contents = sys::Pasteboard {
+        text: text(Format::Text),
+        html: text(Format::Html),
+        png: data
+            .formats
+            .get(&Format::Bitmap)
+            .and_then(|b| crate::clipboard_image::png_from_dib(b)),
+    };
+    let count = sys::pasteboard_write(&contents);
     ours.store(count, Ordering::SeqCst);
 }
 

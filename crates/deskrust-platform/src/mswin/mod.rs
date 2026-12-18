@@ -361,13 +361,17 @@ impl WindowsScreen {
         if id != 0 {
             return None; // Windows has one clipboard, no selection
         }
-        let sys::ClipboardContents { text, html } = sys::read_clipboard(self.window)?;
+        let sys::ClipboardContents { text, html, dib } = sys::read_clipboard(self.window)?;
         let mut data = ClipboardData::default();
         if let Some(text) = text {
             data.formats.insert(Format::Text, text_from_windows(&text));
         }
         if let Some(fragment) = html.as_deref().and_then(html_from_windows) {
             data.formats.insert(Format::Html, fragment);
+        }
+        // Only DIBs the other side can show (24 or 32 bits, uncompressed).
+        if let Some(dib) = dib.filter(|d| crate::clipboard_image::rgba_from_dib(d).is_some()) {
+            data.formats.insert(Format::Bitmap, dib);
         }
         Some(data)
     }
@@ -378,7 +382,8 @@ impl WindowsScreen {
         }
         let text = data.formats.get(&Format::Text).map(|t| text_to_windows(t));
         let html = data.formats.get(&Format::Html).map(|h| html_to_windows(h));
-        if !sys::write_clipboard(self.window, text.as_deref(), html.as_deref()) {
+        let dib = data.formats.get(&Format::Bitmap).map(Vec::as_slice);
+        if !sys::write_clipboard(self.window, text.as_deref(), html.as_deref(), dib) {
             log::warn!("cannot write the clipboard");
         }
     }

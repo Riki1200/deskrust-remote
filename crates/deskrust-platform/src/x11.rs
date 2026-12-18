@@ -49,6 +49,8 @@ x11rb::atom_manager! {
         INCR,
         TEXT_PLAIN_UTF8: b"text/plain;charset=utf-8",
         TEXT_HTML: b"text/html",
+        IMAGE_PNG: b"image/png",
+        IMAGE_BMP: b"image/bmp",
         DESKFLOW_CLIP0,
         DESKFLOW_CLIP1,
     }
@@ -1149,7 +1151,14 @@ fn start_read(inner: &Inner, id: usize, time: u32) {
     {
         let mut s = inner.lock();
         s.readers[id] = Reader {
-            queue: vec![inner.atoms.TEXT_HTML, inner.atoms.UTF8_STRING],
+            // Popped from the end: text, HTML, then the image as PNG or,
+            // failing that, BMP.
+            queue: vec![
+                inner.atoms.IMAGE_BMP,
+                inner.atoms.IMAGE_PNG,
+                inner.atoms.TEXT_HTML,
+                inner.atoms.UTF8_STRING,
+            ],
             time,
             ..Reader::default()
         };
@@ -1184,6 +1193,18 @@ fn finish_target(inner: &Inner, sink: &Sink, id: usize, target: Atom, data: Opti
         let mut s = inner.lock();
         let reader = &mut s.readers[id];
         match data {
+            Some(bytes) if target == inner.atoms.IMAGE_PNG => {
+                if let Some(dib) = crate::clipboard_image::dib_from_png(&bytes) {
+                    reader.got.formats.insert(Format::Bitmap, dib);
+                    // got the image: no need for the BMP
+                    reader.queue.retain(|t| *t != inner.atoms.IMAGE_BMP);
+                }
+            }
+            Some(bytes) if target == inner.atoms.IMAGE_BMP => {
+                if let Some(dib) = crate::clipboard_image::dib_from_bmp_file(&bytes) {
+                    reader.got.formats.insert(Format::Bitmap, dib);
+                }
+            }
             Some(bytes) if target == inner.atoms.TEXT_HTML => {
                 reader
                     .got
@@ -1337,6 +1358,7 @@ fn serve_selection(inner: &Inner, req: &xproto::SelectionRequestEvent) {
         .and_then(|id| inner.lock().owned[id].clone());
     let text = data.as_ref().and_then(|d| d.formats.get(&Format::Text));
     let html = data.as_ref().and_then(|d| d.formats.get(&Format::Html));
+    let bitmap = data.as_ref().and_then(|d| d.formats.get(&Format::Bitmap));
     let limit = inner.conn.maximum_request_bytes().saturating_sub(1024);
     let string = u32::from(AtomEnum::STRING);
     let ok = if data.is_none() {
@@ -1348,6 +1370,9 @@ fn serve_selection(inner: &Inner, req: &xproto::SelectionRequestEvent) {
         }
         if html.is_some() {
             targets.push(a.TEXT_HTML);
+        }
+        if bitmap.is_some() {
+            targets.extend([a.IMAGE_PNG, a.IMAGE_BMP]);
         }
         inner
             .conn
@@ -1378,6 +1403,16 @@ fn serve_selection(inner: &Inner, req: &xproto::SelectionRequestEvent) {
                 (string, latin1)
             } else if req.target == a.TEXT_HTML {
                 (a.TEXT_HTML, html.cloned())
+            } else if req.target == a.IMAGE_PNG {
+                (
+                    a.IMAGE_PNG,
+                    bitmap.and_then(|b| crate::clipboard_image::png_from_dib(b)),
+                )
+            } else if req.target == a.IMAGE_BMP {
+                (
+                    a.IMAGE_BMP,
+                    bitmap.and_then(|b| crate::clipboard_image::bmp_file_from_dib(b)),
+                )
             } else {
                 (x11rb::NONE, None)
             };

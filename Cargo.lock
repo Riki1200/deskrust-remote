@@ -1100,6 +1100,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
+ "png 0.18.1",
  "reis",
  "rustix 1.1.6",
  "tokio",

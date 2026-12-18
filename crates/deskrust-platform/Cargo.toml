@@ -9,6 +9,8 @@ license.workspace = true
 [dependencies]
 deskrust-protocol = { path = "../deskrust-protocol" }
 tokio = { version = "1", features = ["sync"] }
+# Clipboard images (PNG and BMP files to and from DIBs). Pure Rust.
+png = "0.18"
 
 # XKB keymaps (libei and X11 clients). 0.1.x: 0.2 needs Rust 1.95.
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
@@ -48,7 +50,7 @@ log = "0.4"
 objc2 = "0.6"
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFRunLoop", "CFMachPort", "CFString", "CFCGTypes"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGEvent", "CGEventTypes", "CGEventSource", "CGRemoteOperation", "CGDirectDisplay", "CGDisplayConfiguration", "CGError", "libc"] }
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray", "NSData"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSPasteboard"] }
 
 [features]

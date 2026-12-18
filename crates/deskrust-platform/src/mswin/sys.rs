@@ -23,7 +23,7 @@ use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Memory::{
     GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
 };
-use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
+use windows_sys::Win32::System::Ole::{CF_DIB, CF_UNICODETEXT};
 use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
@@ -648,6 +648,8 @@ pub(crate) struct ClipboardContents {
     pub(crate) text: Option<Vec<u16>>,
     /// `HTML Format` (CF_HTML), as bytes.
     pub(crate) html: Option<Vec<u8>>,
+    /// `CF_DIB`: the protocol's bitmap format as is.
+    pub(crate) dib: Option<Vec<u8>>,
 }
 
 /// The clipboard's text and HTML, `None` if it cannot be opened.
@@ -659,11 +661,17 @@ pub(crate) fn read_clipboard(owner: Window) -> Option<ClipboardContents> {
             .collect()
     });
     let html = read_format(&open, html_format());
-    Some(ClipboardContents { text, html })
+    let dib = read_format(&open, u32::from(CF_DIB));
+    Some(ClipboardContents { text, html, dib })
 }
 
 /// Replace the clipboard; `owner` becomes its owner.
-pub(crate) fn write_clipboard(owner: Window, text: Option<&[u16]>, html: Option<&[u8]>) -> bool {
+pub(crate) fn write_clipboard(
+    owner: Window,
+    text: Option<&[u16]>,
+    html: Option<&[u8]>,
+    dib: Option<&[u8]>,
+) -> bool {
     let Some(open) = OpenClipboardGuard::open(owner) else {
         return false;
     };
@@ -680,6 +688,9 @@ pub(crate) fn write_clipboard(owner: Window, text: Option<&[u16]>, html: Option<
         let mut bytes = html.to_vec();
         bytes.push(0);
         ok &= write_format(&open, html_format(), &bytes);
+    }
+    if let Some(dib) = dib {
+        ok &= write_format(&open, u32::from(CF_DIB), dib);
     }
     ok
 }
