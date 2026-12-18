@@ -79,8 +79,18 @@ To uninstall: `sudo dnf remove deskrust-remote`.
 ### Mac
 
 1. Unzip the `.app.zip` and move **DeskRust Remote.app** to Applications.
-2. The app is not signed yet. The first time, right-click it → **Open** →
-   **Open**. If macOS still refuses, run in Terminal:
+2. The app is not signed with an Apple Developer ID yet, so macOS says it
+   cannot check it ("unidentified developer" / "Apple could not verify…").
+   The first time:
+   1. Double-click the app and close the warning with **Done** (not
+      "Move to Trash").
+   2. Open **System Settings → Privacy & Security**, scroll down to
+      Security: next to "DeskRust Remote was blocked…" press
+      **Open Anyway** and confirm with your password or Touch ID.
+   3. Open the app again and press **Open Anyway** in the last dialog.
+
+   On macOS 14 and older, right-click the app → **Open** → **Open** also
+   works. Or, in Terminal (removes the download mark; same effect):
 
    ```sh
    xattr -dr com.apple.quarantine "/Applications/DeskRust Remote.app"

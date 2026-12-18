@@ -78,7 +78,9 @@ Each [release](https://github.com/Riki1200/deskrust-remote/releases) has:
   `.tar.gz`, for x86_64 and ARM64;
 - Windows: a `.zip` for x64 (and ARM64 when its build succeeds);
 - macOS: `DeskRust Remote.app` zipped, for Apple Silicon and Intel. It is
-  not signed yet: open it with right-click → Open the first time.
+  not signed with an Apple Developer ID yet: the first time, try to open it,
+  then press **Open Anyway** in System Settings → Privacy & Security
+  ([details](docs/TESTING.md#mac)).
 
 Builds and tests run on every push for Linux, Windows and macOS, and in
 Debian 13, Ubuntu 24.04, Fedora, openSUSE Tumbleweed and Arch Linux

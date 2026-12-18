@@ -94,6 +94,12 @@ jobs:
             fi
           done
           iconutil -c icns icon.iconset -o "$app/Contents/Resources/AppIcon.icns"
+          # Ad-hoc signature for the whole bundle (no Apple Developer ID yet):
+          # the core first, then the app, so macOS sees one consistent,
+          # unmodified bundle instead of reporting it as damaged.
+          codesign --force --sign - "$app/Contents/MacOS/deskrust-remote-core"
+          codesign --force --sign - "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
           cp README.md LICENSE pkg/
           (cd pkg && ditto -c -k --keepParent "DeskRust Remote.app" "../dist/$NAME.app.zip")
           mkdir -p "pkg/$NAME"

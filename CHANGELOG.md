@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The macOS `.app` is ad-hoc signed as a whole, so macOS no longer has a
+  reason to call it damaged. It is still not notarised: open it once, then
+  press **Open Anyway** in System Settings → Privacy & Security.
+- `docs/TESTING.md`: the manual test for a release on real computers.
+
 ## v0.1.0 — 2026-12-18
 
 First public preview of DeskRust Remote, a Rust rewrite inspired by and
