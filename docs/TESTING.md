@@ -337,7 +337,7 @@ them:
 For each failure, write down:
 
 ```text
-Version:        0.1.0
+Version:        0.1.1
 Server:         Fedora 45, Wayland  (OS, version, Wayland/X11)
 Client:         Windows 11 x64
 Check:          K2
