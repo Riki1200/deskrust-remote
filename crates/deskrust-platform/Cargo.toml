@@ -22,7 +22,7 @@ ashpd = { version = "0.12", default-features = false, features = ["tokio"], opti
 futures-util = { version = "0.3", default-features = false, optional = true }
 rustix = { version = "1", features = ["time", "event"], optional = true }
 # X11 (XTEST, XFIXES), pure Rust: x11rb speaks the protocol itself.
-x11rb = { version = "0.13", default-features = false, features = ["xtest", "xfixes", "xinput", "xkb"], optional = true }
+x11rb = { version = "0.13", default-features = false, features = ["xtest", "xfixes", "xinput", "xkb", "screensaver"], optional = true }
 
 # Windows: the system API, through windows-sys (Rust declarations and
 # import libraries, no C code). Used only in src/mswin/sys.rs.

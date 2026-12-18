@@ -32,6 +32,7 @@ use deskrust_protocol::keys::{
 };
 use deskrust_protocol::message::ClipboardId;
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use sys::{HookEvent, SystemLayout, Window, WindowEvent};
@@ -279,6 +280,46 @@ pub struct WindowsScreen {
     keyboard: Keyboard,
     /// Keys typed as Unicode (not in the layout), by button.
     unicode: HashMap<KeyButton, Vec<u16>>,
+    // Server side.
+    saver: Option<SaverWatch>,
+}
+
+/// Polls whether the screensaver runs (Windows sends no event for it).
+#[derive(Debug)]
+struct SaverWatch {
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl SaverWatch {
+    fn start(events: ServerScreenEvents) -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&stop);
+        let thread = std::thread::Builder::new()
+            .name("deskrust-saver".into())
+            .spawn(move || {
+                let mut was = sys::screensaver_running();
+                while !flag.load(Ordering::SeqCst) {
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                    let now = sys::screensaver_running();
+                    if now != was {
+                        was = now;
+                        let _ = events.send(ServerScreenEvent::Screensaver(now));
+                    }
+                }
+            })
+            .ok();
+        Self { stop, thread }
+    }
+}
+
+impl Drop for SaverWatch {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
 }
 
 impl std::fmt::Debug for WindowsScreen {
@@ -307,7 +348,10 @@ impl WindowsScreen {
     /// # Errors
     /// The window or the input hooks could not be set up.
     pub fn open_server(events: ServerScreenEvents) -> Result<Self, String> {
-        Self::start(Sink::Server(events))
+        let watch = events.clone();
+        let mut screen = Self::start(Sink::Server(events))?;
+        screen.saver = Some(SaverWatch::start(watch));
+        Ok(screen)
     }
 
     fn start(sink: Sink) -> Result<Self, String> {
@@ -336,6 +380,7 @@ impl WindowsScreen {
             keyboard: Keyboard::new(keymap.index.clone()),
             keymap,
             unicode: HashMap::new(),
+            saver: None,
         })
     }
 
@@ -585,6 +630,16 @@ impl ClientScreen for WindowsScreen {
 
     fn mouse_relative_move(&mut self, dx: i32, dy: i32) {
         sys::without_acceleration(|| sys::send_mouse(wk::MOUSEEVENTF_MOVE, dx, dy, 0));
+    }
+
+    fn screensaver(&mut self, active: bool) {
+        if active {
+            self.window.start_screensaver();
+        } else {
+            // Any input ends a screensaver; a one-pixel nudge is enough.
+            sys::send_mouse(wk::MOUSEEVENTF_MOVE, 1, 0, 0);
+            sys::send_mouse(wk::MOUSEEVENTF_MOVE, -1, 0, 0);
+        }
     }
 
     fn mouse_wheel(&mut self, x_delta: i32, y_delta: i32) {

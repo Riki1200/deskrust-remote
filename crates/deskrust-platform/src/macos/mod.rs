@@ -13,7 +13,9 @@
 //! Both need the Accessibility permission (System Settings > Privacy &
 //! Security), and the server also Input Monitoring.
 //!
-//! Not done yet: TIFF-only images on the clipboard, dead keys typed on the server's own keyboard (the text the
+//! The client follows the server's screensaver; the server does not yet
+//! report its own. Not done yet either: TIFF-only images on the clipboard,
+//! dead keys typed on the server's own keyboard (the text the
 //! system reports for them is empty; the US key is sent instead).
 
 mod sys;
@@ -369,6 +371,36 @@ impl ClientScreen for MacScreen {
             0,
             Some((i64::from(dx), i64::from(dy))),
         );
+    }
+
+    fn screensaver(&mut self, active: bool) {
+        if active {
+            // The system's own way to start it, as the Hot Corners do.
+            let started = std::process::Command::new("/usr/bin/open")
+                .args(["-a", "ScreenSaverEngine"])
+                .spawn();
+            if let Err(e) = started {
+                log::warn!("cannot start the screensaver: {e}");
+            }
+        } else {
+            let (x, y) = sys::cursor_pos();
+            sys::post_mouse(
+                sys::MouseKind::Moved,
+                f64::from(x + 1),
+                f64::from(y),
+                0,
+                0,
+                None,
+            );
+            sys::post_mouse(
+                sys::MouseKind::Moved,
+                f64::from(x),
+                f64::from(y),
+                0,
+                0,
+                None,
+            );
+        }
     }
 
     fn mouse_wheel(&mut self, x_delta: i32, y_delta: i32) {

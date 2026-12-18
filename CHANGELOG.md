@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Images on the clipboard (X11 PNG/BMP, Windows `CF_DIB`, macOS PNG).
+- Keyboard layout sync: the server sends its layouts (`LSYN`) and clients
+  warn about missing ones (X11 and Windows).
+- Screensaver: the server reports its screensaver (X11, Windows) and
+  clients start and stop theirs with it (X11, Windows, macOS).
+- macOS: IPC socket paths stay under the 104-byte limit.
+- CI: failing tests show up as annotations.
+
 ## v0.1.0 — 2026-12-18
 
 First public preview of DeskRust Remote, a Rust rewrite inspired by and
@@ -29,8 +39,7 @@ derived from Deskflow.
 
 ### Known gaps
 
-- Images on the clipboard (text and HTML only).
-- Keyboard layout sync, the screensaver, the Windows service.
+- The Windows service (secure desktop, login screen, Ctrl+Alt+Del).
 - The macOS app is not signed or notarised: after downloading, run
   `xattr -dr com.apple.quarantine "DeskRust Remote.app"` or open it with
   right-click → Open.

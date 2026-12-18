@@ -29,7 +29,11 @@ account: computers talk to each other directly, encrypted with TLS.
   computer has a **signature** (its certificate fingerprint), shown as a QR
   code and a short code; the first connection asks you to compare it with the
   one on the other computer.
-- **Clipboard sharing** (text and HTML).
+- **Clipboard sharing**: text, HTML and images.
+- **Keyboard layouts**: a client warns when it lacks one of the server's
+  layouts (X11 and Windows).
+- **Screensaver**: clients follow the server's screensaver (X11, Windows;
+  macOS clients too).
 - **Adapts to the window**: sidebar, icon rail or bottom tabs depending on
   the width; light and dark themes that follow the system.
 - **Languages**: English (default), Español, Português, Français, Deutsch.

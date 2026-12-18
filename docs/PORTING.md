@@ -52,7 +52,8 @@ does not use them.
 | `deskrust-remote-core` | The `deskrust-remote-core` binary the GUI starts: `server` or `client`, IPC, logging. | done |
 | `deskrust-gui` | The `deskflow` window (egui): mode, computer name, server address, start/stop, status over IPC, log, screen layout editor, settings, trust dialogs, tray icon, English and Spanish. | done; **not yet opened on a real desktop** |
 
-Not started: the Windows daemon/service.
+Not started: the Windows daemon/service. macOS servers do not report their
+screensaver yet, and macOS does not report its keyboard layouts.
 
 ## Platform backends
 

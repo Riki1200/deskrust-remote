@@ -14,6 +14,7 @@ use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{GlobalFree, HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows_sys::Win32::Graphics::Gdi::SC_SCREENSAVE;
 use windows_sys::Win32::System::DataExchange::{
     AddClipboardFormatListener, CloseClipboard, EmptyClipboard, GetClipboardData,
     GetClipboardOwner, OpenClipboard, RegisterClipboardFormatW, RemoveClipboardFormatListener,
@@ -37,13 +38,13 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, CreateCursor, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
     GetCursorPos, GetForegroundWindow, GetMessageW, GetSystemMetrics, GetWindowThreadProcessId,
     HWND_TOPMOST, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED, LLKHF_UP, LLMHF_INJECTED, MSG,
-    MSLLHOOKSTRUCT, PostThreadMessageW, RegisterClassW, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
-    SM_SWAPBUTTON, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SPI_GETMOUSE, SPI_GETMOUSESPEED,
-    SPI_SETMOUSE, SPI_SETMOUSESPEED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_SHOWWINDOW, SetCursorPos, SetWindowPos, SetWindowsHookExW, SystemParametersInfoW,
-    TranslateMessage, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_CLIPBOARDUPDATE,
-    WM_DISPLAYCHANGE, WM_QUIT, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-    WS_POPUP,
+    MSLLHOOKSTRUCT, PostMessageW, PostThreadMessageW, RegisterClassW, SM_CXVIRTUALSCREEN,
+    SM_CYVIRTUALSCREEN, SM_SWAPBUTTON, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SPI_GETMOUSE,
+    SPI_GETMOUSESPEED, SPI_GETSCREENSAVERRUNNING, SPI_SETMOUSE, SPI_SETMOUSESPEED, SWP_HIDEWINDOW,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetCursorPos, SetWindowPos,
+    SetWindowsHookExW, SystemParametersInfoW, TranslateMessage, UnhookWindowsHookEx,
+    WH_KEYBOARD_LL, WH_MOUSE_LL, WM_CLIPBOARDUPDATE, WM_DISPLAYCHANGE, WM_QUIT, WM_SYSCOMMAND,
+    WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 /// NUL-terminated UTF-16 for the system's `PCWSTR` arguments.
@@ -168,6 +169,17 @@ pub(crate) fn keyboard_layout_langids() -> Vec<u16> {
         .iter()
         .map(|&h| (h as usize & 0xFFFF) as u16)
         .collect()
+}
+
+/// Whether a screensaver is running now.
+pub(crate) fn screensaver_running() -> bool {
+    let mut running: i32 = 0;
+    // SAFETY: SPI_GETSCREENSAVERRUNNING writes one BOOL to the pointer,
+    // which points to a live local.
+    let ok = unsafe {
+        SystemParametersInfoW(SPI_GETSCREENSAVERRUNNING, 0, (&raw mut running).cast(), 0)
+    };
+    ok != 0 && running != 0
 }
 
 /// Caps, Num and Scroll Lock as the system sees them.
@@ -341,6 +353,14 @@ pub(crate) struct Window(usize);
 const CLASS_NAME: &str = "DeskrustRemoteScreen";
 
 impl Window {
+    /// Ask Windows to start the screensaver (if one is configured), as the
+    /// system menu's command does.
+    pub(crate) fn start_screensaver(self) {
+        // SAFETY: posting a message to our own live window; the call does
+        // not touch memory we own.
+        unsafe { PostMessageW(self.hwnd(), WM_SYSCOMMAND, SC_SCREENSAVE as usize, 0) };
+    }
+
     fn hwnd(self) -> HWND {
         self.0 as HWND
     }

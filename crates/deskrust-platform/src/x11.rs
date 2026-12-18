@@ -587,6 +587,19 @@ impl X11Screen {
         )
         .map_err(|e| err("root events")(e.to_string()))?;
 
+        if sink.is_server() {
+            // Screensaver start and stop (MIT-SCREEN-SAVER); without the
+            // extension the server just does not follow the screensaver.
+            use x11rb::protocol::screensaver::{self as ss, ConnectionExt as _};
+            let present = conn
+                .extension_information(ss::X11_EXTENSION_NAME)
+                .ok()
+                .flatten()
+                .is_some();
+            if present {
+                let _ = conn.screensaver_select_input(root, ss::Event::NOTIFY_MASK);
+            }
+        }
         let blank_cursor = if sink.is_server() {
             setup_capture(&conn, root).map_err(err("capture"))?
         } else {
@@ -747,6 +760,16 @@ impl ClientScreen for X11Screen {
         let clamp = |v: i32| i16::try_from(v).unwrap_or(if v < 0 { i16::MIN } else { i16::MAX });
         self.inner
             .fake(xproto::MOTION_NOTIFY_EVENT, 1, clamp(dx), clamp(dy));
+        self.inner.flush();
+    }
+
+    fn screensaver(&mut self, active: bool) {
+        let mode = if active {
+            xproto::ScreenSaver::ACTIVE
+        } else {
+            xproto::ScreenSaver::RESET
+        };
+        let _ = self.inner.conn.force_screen_saver(mode);
         self.inner.flush();
     }
 
@@ -932,6 +955,12 @@ fn event_loop(inner: &Inner, sink: &Sink) {
 
 fn handle_event(inner: &Inner, sink: &Sink, event: Event) {
     match event {
+        Event::ScreensaverNotify(e) => {
+            use x11rb::protocol::screensaver::State;
+            if e.state == State::ON || e.state == State::OFF {
+                sink.input(ServerScreenEvent::Screensaver(e.state == State::ON));
+            }
+        }
         Event::ConfigureNotify(e) if e.window == inner.root => {
             let shape = Rect {
                 x: 0,
