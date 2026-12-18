@@ -20,6 +20,55 @@ use std::sync::mpsc::{Receiver, channel};
 
 const LOG_LINES: usize = 5000;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum StartPage {
+    #[default]
+    Main,
+    Screens,
+    Settings,
+}
+
+/// Command-line options.
+#[derive(Debug, Clone)]
+pub(crate) struct Options {
+    pub(crate) dry_run: bool,
+    pub(crate) page: StartPage,
+    pub(crate) screenshot: Option<PathBuf>,
+    pub(crate) screenshot_delay: f32,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            dry_run: false,
+            page: StartPage::Main,
+            screenshot: None,
+            screenshot_delay: 3.0,
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Screenshot {
+    path: PathBuf,
+    at: std::time::Instant,
+    requested: bool,
+}
+
+/// Save egui's screenshot as a PNG.
+fn save_png(image: &egui::ColorImage, path: &std::path::Path) -> Result<(), String> {
+    let [w, h] = image.size;
+    let raw: Vec<u8> = image
+        .pixels
+        .iter()
+        .flat_map(|c| c.to_srgba_unmultiplied())
+        .collect();
+    let buf = image::RgbaImage::from_raw(w as u32, h as u32, raw)
+        .ok_or_else(|| "bad screenshot size".to_owned())?;
+    buf.save_with_format(path, image::ImageFormat::Png)
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
 #[derive(Debug, Default)]
 struct Status {
     running: bool,
@@ -65,6 +114,7 @@ pub(crate) struct App {
     restart_when_stopped: bool,
     quitting: bool,
     last_tray_state: Option<(bool, String)>,
+    screenshot: Option<Screenshot>,
 }
 
 impl std::fmt::Debug for App {
@@ -101,13 +151,17 @@ impl App {
         cc: &eframe::CreationContext<'_>,
         settings_path: PathBuf,
         imported: Option<PathBuf>,
+        opts: Options,
     ) -> Self {
         let settings = load_settings(&settings_path);
         let ctx = cc.egui_ctx.clone();
         let wake: crate::core::Waker = Arc::new(move || ctx.request_repaint());
         let (events_tx, events) = channel();
         let core = match CoreProcess::new(events_tx, Arc::clone(&wake)) {
-            Ok(c) => c,
+            Ok(mut c) => {
+                c.dry_run = opts.dry_run;
+                c
+            }
             Err(e) => panic!("cannot start the async runtime: {e}"),
         };
         let (tray_tx, tray_actions) = channel();
@@ -143,10 +197,21 @@ impl App {
             error: None,
             notice: None,
             own_fingerprint,
-            local_ip: local_ip(),
+            // Never in a screenshot: it may end up in public documentation.
+            local_ip: if opts.screenshot.is_some() {
+                None
+            } else {
+                local_ip()
+            },
             restart_when_stopped: false,
             quitting: false,
             last_tray_state: None,
+            screenshot: opts.screenshot.map(|path| Screenshot {
+                path,
+                at: std::time::Instant::now()
+                    + std::time::Duration::from_secs_f32(opts.screenshot_delay),
+                requested: false,
+            }),
         };
         if let Some(from) = imported {
             app.push_log(format!(
@@ -161,6 +226,13 @@ impl App {
             .is_none_or(|v| v.as_bool());
         if autostart && has_mode {
             app.start();
+        }
+        match opts.page {
+            StartPage::Main => {}
+            StartPage::Screens => app.open_layout(),
+            StartPage::Settings => {
+                app.page = Page::Settings(Box::new(SettingsPage::new(&app.settings)));
+            }
         }
         app
     }
@@ -487,21 +559,20 @@ impl App {
                         });
                         ui.end_row();
                     }
-                    if let Ok(fp) = &self.own_fingerprint {
-                        ui.label(tr("Certificate fingerprint"));
-                        ui.horizontal(|ui| {
-                            let hex = fp.to_hex(true);
-                            ui.add(
-                                egui::Label::new(egui::RichText::new(&hex).monospace().small())
-                                    .wrap(),
-                            );
-                            if ui.small_button(tr("Copy")).clicked() {
-                                ui.ctx().copy_text(hex);
-                            }
-                        });
-                        ui.end_row();
+                });
+            if let Ok(fp) = &self.own_fingerprint {
+                ui.add_space(2.0);
+                ui.horizontal(|ui| {
+                    ui.label(tr("Certificate fingerprint"));
+                    if ui.small_button(tr("Copy")).clicked() {
+                        ui.ctx().copy_text(fp.to_hex(true));
                     }
                 });
+                ui.add(
+                    egui::Label::new(egui::RichText::new(fp.to_hex(true)).monospace().small())
+                        .wrap(),
+                );
+            }
             if let Err(e) = &self.own_fingerprint {
                 if !e.is_empty() {
                     ui.colored_label(ui.visuals().warn_fg_color, e);
@@ -769,6 +840,35 @@ fn write_file(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
+impl App {
+    fn take_screenshot(&mut self, ctx: &egui::Context) {
+        let Some(shot) = &mut self.screenshot else {
+            return;
+        };
+        let image = ctx.input(|i| {
+            i.raw.events.iter().find_map(|e| match e {
+                egui::Event::Screenshot { image, .. } => Some(Arc::clone(image)),
+                _ => None,
+            })
+        });
+        if let Some(image) = image {
+            match save_png(&image, &shot.path) {
+                Ok(()) => println!("screenshot saved to {}", shot.path.display()),
+                Err(e) => eprintln!("cannot save the screenshot: {e}"),
+            }
+            self.screenshot = None;
+            self.quitting = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            return;
+        }
+        if !shot.requested && std::time::Instant::now() >= shot.at {
+            shot.requested = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
+        }
+        ctx.request_repaint_after(std::time::Duration::from_millis(100));
+    }
+}
+
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.handle_events();
@@ -857,6 +957,7 @@ impl eframe::App for App {
             });
         });
         self.dialogs(ctx);
+        self.take_screenshot(ctx);
 
         // Poll now and then so a core that died without IPC still shows.
         ctx.request_repaint_after(std::time::Duration::from_secs(1));

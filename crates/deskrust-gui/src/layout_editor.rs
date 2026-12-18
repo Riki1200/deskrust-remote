@@ -11,7 +11,9 @@ use deskrust_protocol::options::corner;
 use eframe::egui;
 use std::collections::BTreeMap;
 
+/// Largest cell; cells shrink to fit the window.
 const CELL: egui::Vec2 = egui::vec2(116.0, 64.0);
+const GAP: f32 = 6.0;
 
 /// What the editor saves.
 #[derive(Debug, Clone)]
@@ -350,14 +352,17 @@ impl LayoutEditor {
     fn grid(&mut self, ui: &mut egui::Ui) {
         let mut clicked = None;
         let mut dropped = None;
+        let cols = self.layout.columns().max(1) as f32;
+        let width = ((ui.available_width() - GAP * (cols - 1.0)) / cols).clamp(48.0, CELL.x);
+        let cell = egui::vec2(width, CELL.y * (width / CELL.x).max(0.75));
         egui::Grid::new("layout-grid")
-            .spacing(egui::vec2(6.0, 6.0))
+            .spacing(egui::vec2(GAP, GAP))
             .show(ui, |ui| {
                 for r in 0..self.layout.rows() {
                     for c in 0..self.layout.columns() {
                         let name = self.layout.get(c, r).to_owned();
                         let (rect, resp) =
-                            ui.allocate_exact_size(CELL, egui::Sense::click_and_drag());
+                            ui.allocate_exact_size(cell, egui::Sense::click_and_drag());
                         let selected = self.selected == Some((c, r));
                         let is_server =
                             !name.is_empty() && name.eq_ignore_ascii_case(&self.server_name);
@@ -388,7 +393,7 @@ impl LayoutEditor {
                                 rect.center(),
                                 egui::Align2::CENTER_CENTER,
                                 label,
-                                egui::FontId::proportional(14.0),
+                                egui::FontId::proportional((14.0 * width / CELL.x).max(10.0)),
                                 visuals.text_color(),
                             );
                             if resp.drag_started() {

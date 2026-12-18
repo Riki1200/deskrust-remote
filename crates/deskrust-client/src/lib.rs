@@ -143,6 +143,9 @@ pub async fn run_client<S: ClientScreen + ?Sized>(
                 if let Some(fp) = conn.peer_fingerprint() {
                     notify(CoreEvent::PeerFingerprint(fp.to_hex(false)));
                 }
+                if let Some(v) = conn.tls_version() {
+                    notify(CoreEvent::SecureSocket(v.to_owned()));
+                }
                 // Drop screen events from before this session.
                 while events.try_recv().is_ok() {}
                 match run_session(conn, screen, events, &options.session, notify).await {

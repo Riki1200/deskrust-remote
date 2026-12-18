@@ -186,6 +186,9 @@ async fn client_task(
     if let Some(fp) = connection.peer_fingerprint() {
         notify(CoreEvent::PeerFingerprint(fp.to_hex(false)));
     }
+    if let Some(v) = connection.tls_version() {
+        notify(CoreEvent::SecureSocket(v.to_owned()));
+    }
     let (mut reader, mut writer) = connection.split();
     let (name, minor, info) =
         match tokio::time::timeout(timeout, handshake(&mut reader, &mut writer, protocol)).await {

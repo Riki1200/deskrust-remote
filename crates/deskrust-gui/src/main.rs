@@ -28,10 +28,16 @@ Options:
   -h, --help             Display help
   -v, --version          Display version information
   -s, --settings <file>  Use this settings file instead of the default
+  --dry-run              Start the core with --dry-run (it touches no input)
+  --show <page>          Open on a page: main, screens or settings
+  --screenshot <file>    Save a PNG of the window after a few seconds, then
+                         quit (for documentation; hides the IP address)
+  --screenshot-delay <s> Seconds to wait before the screenshot (default 3)
 ";
 
 fn main() -> std::process::ExitCode {
     let mut settings: Option<PathBuf> = None;
+    let mut opts = app::Options::default();
     let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
         match arg.to_string_lossy().as_ref() {
@@ -43,13 +49,33 @@ fn main() -> std::process::ExitCode {
                 println!("deskrust-remote {}", env!("CARGO_PKG_VERSION"));
                 return std::process::ExitCode::SUCCESS;
             }
-            "-s" | "--settings" => match args.next() {
-                Some(p) => settings = Some(PathBuf::from(p)),
-                None => {
+            "--dry-run" => opts.dry_run = true,
+            "-s" | "--settings" | "--show" | "--screenshot" | "--screenshot-delay" => {
+                let Some(value) = args.next() else {
                     eprintln!("missing value after {}\n\n{HELP}", arg.to_string_lossy());
                     return std::process::ExitCode::from(3);
+                };
+                match arg.to_string_lossy().as_ref() {
+                    "--show" => match value.to_string_lossy().as_ref() {
+                        "main" => opts.page = app::StartPage::Main,
+                        "screens" => opts.page = app::StartPage::Screens,
+                        "settings" => opts.page = app::StartPage::Settings,
+                        other => {
+                            eprintln!("unknown page '{other}'\n\n{HELP}");
+                            return std::process::ExitCode::from(3);
+                        }
+                    },
+                    "--screenshot" => opts.screenshot = Some(PathBuf::from(value)),
+                    "--screenshot-delay" => match value.to_string_lossy().parse::<f32>() {
+                        Ok(s) if s.is_finite() && s >= 0.0 => opts.screenshot_delay = s,
+                        _ => {
+                            eprintln!("bad number after --screenshot-delay\n\n{HELP}");
+                            return std::process::ExitCode::from(3);
+                        }
+                    },
+                    _ => settings = Some(PathBuf::from(value)),
                 }
-            },
+            }
             other => {
                 eprintln!("unknown option '{other}'\n\n{HELP}");
                 return std::process::ExitCode::from(3);
@@ -95,7 +121,7 @@ fn main() -> std::process::ExitCode {
     let result = eframe::run_native(
         APP_NAME,
         options,
-        Box::new(move |cc| Ok(Box::new(app::App::new(cc, settings_path, imported)))),
+        Box::new(move |cc| Ok(Box::new(app::App::new(cc, settings_path, imported, opts)))),
     );
     match result {
         Ok(()) => std::process::ExitCode::SUCCESS,

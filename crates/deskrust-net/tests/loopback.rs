@@ -242,7 +242,27 @@ async fn server_rejects_unknown_client_and_reports_its_fingerprint() {
 }
 
 #[tokio::test]
-async fn present_but_empty_trust_file_is_an_error() {
+async fn blank_trust_file_trusts_nobody_and_reports_the_fingerprint() {
+    let dir = TempDir::new();
+    std::fs::write(dir.path("trusted-servers"), "\n").unwrap();
+    let (client, _server) = pair(
+        ServerSecurity::Encrypted {
+            identity: identity(),
+        },
+        ClientSecurity::Tls {
+            identity: identity(),
+            trusted_servers: dir.path("trusted-servers"),
+        },
+    )
+    .await;
+    assert!(
+        matches!(client, Err(NetError::UntrustedPeer { .. })),
+        "{client:?}"
+    );
+}
+
+#[tokio::test]
+async fn trust_file_without_a_valid_fingerprint_is_an_error() {
     let dir = TempDir::new();
     std::fs::write(dir.path("trusted-servers"), "# nothing here\n").unwrap();
     let (client, _server) = pair(

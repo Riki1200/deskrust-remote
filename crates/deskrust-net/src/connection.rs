@@ -172,20 +172,28 @@ impl AsyncWrite for Stream {
     }
 }
 
-/// Compare `cert` with the trusted list at `path`, C++ rules: a missing file
-/// trusts nobody, a present-but-empty (or unreadable) file is an error.
+/// Compare `cert` with the trusted list at `path`. A missing or blank file
+/// trusts nobody (the GUI then asks the user); a file that cannot be read,
+/// or that has text but no valid fingerprint, is an error, since it is
+/// probably damaged.
+///
+/// The C++ also fails on a blank file, so once the last trusted computer is
+/// forgotten it never asks about a new one again; here it asks.
 fn check_trusted(cert: Option<&[u8]>, path: &Path) -> Result<Fingerprint, NetError> {
     let cert = cert.ok_or(NetError::NoPeerCertificate)?;
     let fingerprint = Fingerprint::sha256_of(cert);
-    let db = FingerprintDb::load(path).map_err(|e| NetError::TrustStore {
+    let store_error = |reason: String| NetError::TrustStore {
         path: path.to_path_buf(),
-        reason: e.to_string(),
-    })?;
-    if db.is_empty() && path.exists() {
-        return Err(NetError::TrustStore {
-            path: path.to_path_buf(),
-            reason: "no valid fingerprint in file".into(),
-        });
+        reason,
+    };
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(store_error(e.to_string())),
+    };
+    let db = FingerprintDb::parse(&text);
+    if db.is_empty() && !text.trim().is_empty() {
+        return Err(store_error("no valid fingerprint in file".into()));
     }
     if db.is_trusted(&fingerprint) {
         Ok(fingerprint)
@@ -471,10 +479,26 @@ pub struct Connection {
     pub writer: FrameWriter,
     peer_addr: SocketAddr,
     peer_fingerprint: Option<Fingerprint>,
+    tls_version: Option<&'static str>,
+}
+
+/// The negotiated TLS version as the C++ core names it (`TLSv1.3`).
+fn tls_version(stream: &Stream) -> Option<&'static str> {
+    let v = match stream {
+        Stream::Plain(_) => return None,
+        Stream::Client(s) => s.get_ref().1.protocol_version(),
+        Stream::Server(s) => s.get_ref().1.protocol_version(),
+    }?;
+    Some(match v {
+        rustls::ProtocolVersion::TLSv1_3 => "TLSv1.3",
+        rustls::ProtocolVersion::TLSv1_2 => "TLSv1.2",
+        _ => "TLS",
+    })
 }
 
 impl Connection {
     fn new(stream: Stream, peer_addr: SocketAddr, peer_fingerprint: Option<Fingerprint>) -> Self {
+        let tls_version = tls_version(&stream);
         let (r, w) = tokio::io::split(stream);
         Self {
             reader: FrameReader {
@@ -485,7 +509,13 @@ impl Connection {
             writer: FrameWriter { half: w },
             peer_addr,
             peer_fingerprint,
+            tls_version,
         }
+    }
+
+    /// `TLSv1.3` or `TLSv1.2`; `None` for a plain connection.
+    pub fn tls_version(&self) -> Option<&'static str> {
+        self.tls_version
     }
 
     pub fn peer_addr(&self) -> SocketAddr {

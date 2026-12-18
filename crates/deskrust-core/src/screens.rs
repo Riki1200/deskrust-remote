@@ -108,9 +108,12 @@ async fn wayland(
 }
 
 /// A server screen that never captures: for `--dry-run` (clients can
-/// connect, nothing moves).
+/// connect, nothing moves). It holds the event sender without using it: the
+/// server stops when that channel closes.
 #[derive(Debug)]
-struct DryRunServerScreen;
+struct DryRunServerScreen {
+    _events: ServerScreenEvents,
+}
 
 impl ServerScreen for DryRunServerScreen {
     fn shape(&self) -> Rect {
@@ -154,8 +157,7 @@ pub(crate) async fn open_server_screen(
 ) -> Result<Box<dyn ServerScreen>, String> {
     if dry_run {
         log::info!("dry run: input is not captured");
-        drop(events);
-        return Ok(Box::new(DryRunServerScreen));
+        return Ok(Box::new(DryRunServerScreen { _events: events }));
     }
     match detect() {
         #[cfg(all(unix, not(target_os = "macos")))]

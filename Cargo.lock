@@ -1054,6 +1054,7 @@ dependencies = [
  "deskrust-net",
  "deskrust-protocol",
  "eframe",
+ "image",
  "ksni",
  "log",
  "tokio",

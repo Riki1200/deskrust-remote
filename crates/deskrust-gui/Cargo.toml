@@ -28,6 +28,8 @@ eframe = { version = "0.32", default-features = false, features = [
 ] }
 tokio = { version = "1", features = ["rt", "net", "io-util", "sync", "time", "macros"] }
 log = { version = "0.4", features = ["std"] }
+# PNG for --screenshot (already used by eframe; pure Rust).
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 # Tray icon: StatusNotifierItem over D-Bus, in Rust. tray-icon would need
 # GTK (C) on these systems.

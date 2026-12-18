@@ -47,6 +47,8 @@ struct Running {
 }
 
 pub(crate) struct CoreProcess {
+    /// Pass `--dry-run` to the core (it then touches no input).
+    pub(crate) dry_run: bool,
     runtime: tokio::runtime::Runtime,
     events: Sender<Event>,
     wake: Waker,
@@ -81,6 +83,7 @@ impl CoreProcess {
             .enable_all()
             .build()?;
         Ok(Self {
+            dry_run: false,
             runtime,
             events,
             wake,
@@ -112,6 +115,9 @@ impl CoreProcess {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        if self.dry_run {
+            cmd.arg("--dry-run");
+        }
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt as _;
@@ -121,11 +127,15 @@ impl CoreProcess {
         let mut child = cmd
             .spawn()
             .map_err(|e| std::io::Error::new(e.kind(), format!("{}: {e}", program.display())))?;
+        // Program and mode only: paths name the user, and the log is often
+        // copied into bug reports and screenshots.
         let _ = self.events.send(Event::Log(format!(
-            "[gui] started {} {} --settings {}",
-            program.display(),
+            "[gui] started {} {}",
+            program.file_name().map_or_else(
+                || program.display().to_string(),
+                |n| n.to_string_lossy().into_owned()
+            ),
             mode.arg(),
-            settings.display()
         )));
 
         if let Some(out) = child.stdout.take() {
