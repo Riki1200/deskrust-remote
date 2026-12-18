@@ -1,0 +1,13 @@
+[package]
+name = "deskrust-config"
+description = "deskrust-remote settings (QSettings-style INI) and server layout configuration"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+deskrust-protocol = { path = "../deskrust-protocol" }
+
+[lints]
+workspace = true

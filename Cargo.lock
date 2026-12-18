@@ -1012,47 +1012,47 @@ dependencies = [
 ]
 
 [[package]]
-name = "deskflow-client"
+name = "deskrust-client"
 version = "0.1.0"
 dependencies = [
- "deskflow-ipc",
- "deskflow-net",
- "deskflow-platform",
- "deskflow-protocol",
+ "deskrust-ipc",
+ "deskrust-net",
+ "deskrust-platform",
+ "deskrust-protocol",
  "log",
  "tokio",
 ]
 
 [[package]]
-name = "deskflow-config"
+name = "deskrust-config"
 version = "0.1.0"
 dependencies = [
- "deskflow-protocol",
+ "deskrust-protocol",
 ]
 
 [[package]]
-name = "deskflow-core"
+name = "deskrust-core"
 version = "0.1.0"
 dependencies = [
- "deskflow-client",
- "deskflow-config",
- "deskflow-ipc",
- "deskflow-net",
- "deskflow-platform",
- "deskflow-protocol",
- "deskflow-server",
+ "deskrust-client",
+ "deskrust-config",
+ "deskrust-ipc",
+ "deskrust-net",
+ "deskrust-platform",
+ "deskrust-protocol",
+ "deskrust-server",
  "log",
  "tokio",
 ]
 
 [[package]]
-name = "deskflow-gui"
+name = "deskrust-gui"
 version = "0.1.0"
 dependencies = [
- "deskflow-config",
- "deskflow-ipc",
- "deskflow-net",
- "deskflow-protocol",
+ "deskrust-config",
+ "deskrust-ipc",
+ "deskrust-net",
+ "deskrust-protocol",
  "eframe",
  "ksni",
  "log",
@@ -1061,17 +1061,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "deskflow-ipc"
+name = "deskrust-ipc"
 version = "0.1.0"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
-name = "deskflow-net"
+name = "deskrust-net"
 version = "0.1.0"
 dependencies = [
- "deskflow-protocol",
+ "deskrust-protocol",
  "getrandom 0.4.4",
  "p256",
  "rcgen",
@@ -1084,12 +1084,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "deskflow-platform"
+name = "deskrust-platform"
 version = "0.1.0"
 dependencies = [
  "ashpd",
  "calloop 0.14.5",
- "deskflow-protocol",
+ "deskrust-protocol",
  "futures-util",
  "kbvm",
  "log",
@@ -1101,19 +1101,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "deskflow-protocol"
+name = "deskrust-protocol"
 version = "0.1.0"
 
 [[package]]
-name = "deskflow-server"
+name = "deskrust-server"
 version = "0.1.0"
 dependencies = [
- "deskflow-client",
- "deskflow-config",
- "deskflow-ipc",
- "deskflow-net",
- "deskflow-platform",
- "deskflow-protocol",
+ "deskrust-client",
+ "deskrust-config",
+ "deskrust-ipc",
+ "deskrust-net",
+ "deskrust-platform",
+ "deskrust-protocol",
  "log",
  "tokio",
 ]

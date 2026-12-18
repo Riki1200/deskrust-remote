@@ -1,0 +1,21 @@
+[package]
+name = "deskrust-client"
+description = "deskrust-remote client: connects to a server and replays its input on this computer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+deskrust-protocol = { path = "../deskrust-protocol" }
+deskrust-net = { path = "../deskrust-net" }
+deskrust-ipc = { path = "../deskrust-ipc" }
+deskrust-platform = { path = "../deskrust-platform" }
+tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
+log = "0.4"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["sync", "time", "macros", "rt", "net", "io-util"] }
+
+[lints]
+workspace = true

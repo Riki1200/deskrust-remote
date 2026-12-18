@@ -1,0 +1,23 @@
+[package]
+name = "deskrust-server"
+description = "deskrust-remote server: shares this computer's keyboard and mouse with its clients"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+deskrust-protocol = { path = "../deskrust-protocol" }
+deskrust-config = { path = "../deskrust-config" }
+deskrust-net = { path = "../deskrust-net" }
+deskrust-ipc = { path = "../deskrust-ipc" }
+deskrust-platform = { path = "../deskrust-platform", default-features = false }
+tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
+log = "0.4"
+
+[dev-dependencies]
+deskrust-client = { path = "../deskrust-client" }
+tokio = { version = "1", features = ["sync", "time", "macros", "rt", "rt-multi-thread", "net", "io-util"] }
+
+[lints]
+workspace = true

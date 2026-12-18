@@ -1,0 +1,25 @@
+[package]
+name = "deskrust-core"
+description = "deskrust-remote core: the server or client process the GUI starts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "deskrust-remote-core"
+path = "src/main.rs"
+
+[dependencies]
+deskrust-protocol = { path = "../deskrust-protocol" }
+deskrust-config = { path = "../deskrust-config" }
+deskrust-net = { path = "../deskrust-net" }
+deskrust-ipc = { path = "../deskrust-ipc" }
+deskrust-platform = { path = "../deskrust-platform" }
+deskrust-client = { path = "../deskrust-client" }
+deskrust-server = { path = "../deskrust-server" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "sync", "time"] }
+log = { version = "0.4", features = ["std"] }
+
+[lints]
+workspace = true

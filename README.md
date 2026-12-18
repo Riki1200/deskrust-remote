@@ -9,13 +9,13 @@ reaches parity.
 - **No C or C++ code**: no `-sys` crates that compile C, no `build.rs` that
   compiles C, no linking against C libraries (OpenSSL, libei, libportal,
   libX11, Qt).
-- **No `unsafe`**, with one exception: `crates/deskflow-platform/src/mswin/sys.rs`,
+- **No `unsafe`**, with one exception: `crates/deskrust-platform/src/mswin/sys.rs`,
   the Windows system calls. The workspace denies `unsafe_code`; that file
   alone allows it, and each block there says why the call is sound.
 - **MSRV 1.87**: the floor of the pure-Rust crypto stack. Debian 13 ships
   1.85, so its packages are built with a rustup toolchain; the other distros
-  in the CI matrix ship 1.87 or newer. `deskflow-protocol` and
-  `deskflow-config` alone still build with 1.85. Clippy's `incompatible_msrv`
+  in the CI matrix ship 1.87 or newer. `deskrust-protocol` and
+  `deskrust-config` alone still build with 1.85. Clippy's `incompatible_msrv`
   lint enforces it.
 - **Compatibility**: the wire protocol must stay byte-for-byte compatible with
   Deskflow, Barrier, Input Leap and Synergy 1, and the settings files must be
@@ -32,22 +32,22 @@ involved.
 The GUI is the second exception: drawing a window needs the system's
 graphics stack. `eframe` (egui) compiles no C, but at run time it loads the
 system's OpenGL/EGL and, on Linux, `libxkbcommon`, `libwayland-client` or
-`libX11` with `dlopen`, as every toolkit does. The core (`deskflow-core`)
+`libX11` with `dlopen`, as every toolkit does. The core (`deskrust-remote-core`)
 does not use them.
 
 ## Crates
 
 | Crate | Contents | Status |
 |---|---|---|
-| `deskflow-protocol` | Framing, handshake, messages 1.0–1.8, clipboard chunks, key names. No I/O, no dependencies. | done |
-| `deskflow-config` | QSettings INI reader, typed `Deskflow.conf`, server layout and hotkey rule parser. | done |
-| `deskflow-net` | TLS (rustls + pure-Rust crypto), certificate generation, fingerprint database, client/server connections. | done |
-| `deskflow-ipc` | Line protocol between the GUI, the core and the daemon: Unix socket or named pipe, as `QLocalServer` places them. | done |
-| `deskflow-client` | Client session: handshake, keep-alive, input replay, clipboard, reconnection. | done |
-| `deskflow-server` | Server: screen switching, jump zones, switch delay and double tap, corners, locking, clipboard ownership, hotkey rules; TLS listener and per-client sessions. | done |
-| `deskflow-platform` | Screen backends (below) and the shared keyboard logic. | X11 and Windows done, Wayland done but not tried live, macOS missing |
-| `deskflow-core` | The `deskflow-core` binary the GUI starts: `server` or `client`, IPC, logging. | done |
-| `deskflow-gui` | The `deskflow` window (egui): mode, computer name, server address, start/stop, status over IPC, log, screen layout editor, settings, trust dialogs, tray icon, English and Spanish. | done; **not yet opened on a real desktop** |
+| `deskrust-protocol` | Framing, handshake, messages 1.0–1.8, clipboard chunks, key names. No I/O, no dependencies. | done |
+| `deskrust-config` | QSettings INI reader, typed `Deskflow.conf`, server layout and hotkey rule parser. | done |
+| `deskrust-net` | TLS (rustls + pure-Rust crypto), certificate generation, fingerprint database, client/server connections. | done |
+| `deskrust-ipc` | Line protocol between the GUI, the core and the daemon: Unix socket or named pipe, as `QLocalServer` places them. | done |
+| `deskrust-client` | Client session: handshake, keep-alive, input replay, clipboard, reconnection. | done |
+| `deskrust-server` | Server: screen switching, jump zones, switch delay and double tap, corners, locking, clipboard ownership, hotkey rules; TLS listener and per-client sessions. | done |
+| `deskrust-platform` | Screen backends (below) and the shared keyboard logic. | X11 and Windows done, Wayland done but not tried live, macOS missing |
+| `deskrust-remote-core` | The `deskrust-remote-core` binary the GUI starts: `server` or `client`, IPC, logging. | done |
+| `deskrust-gui` | The `deskflow` window (egui): mode, computer name, server address, start/stop, status over IPC, log, screen layout editor, settings, trust dialogs, tray icon, English and Spanish. | done; **not yet opened on a real desktop** |
 
 Not started: the GUI (still the Qt one, which drives this core through IPC),
 the Windows daemon/service, and macOS.
@@ -100,12 +100,12 @@ identified by the SHA-256 fingerprint of their certificate, stored as
 - Checked against OpenSSL 3.5 in both directions (TLS 1.2 and 1.3), with RSA
   and ECDSA certificates and mandatory client certificates.
 
-## GUI (`deskflow-gui`)
+## GUI (`deskrust-gui`)
 
 The `deskflow` binary replaces the Qt GUI. It reads and writes the same
-`Deskflow.conf` (through `deskflow_config::editor`, which escapes keys and
+`Deskflow.conf` (through `deskrust_config::editor`, which escapes keys and
 values as `QSettings` does and keeps lines it does not touch), writes the
-server layout file as the Qt GUI does, and starts `deskflow-core` from its
+server layout file as the Qt GUI does, and starts `deskrust-remote-core` from its
 own folder (or `PATH`), stopping it with the IPC `stop` command.
 
 - **Main window**: server or client, computer name (renaming it renames the
@@ -150,13 +150,13 @@ cd rust
 cargo test --workspace
 cargo clippy --workspace --all-targets
 cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu
-cargo run -p deskflow-config --example check-config  # reads your real config
-cargo run -p deskflow-net --example cert-fingerprint -- PATH/tls/deskflow.pem
-cargo run -p deskflow-core -- client --dry-run       # prints what a server sends
-cargo run -p deskflow-gui                            # the window (builds deskflow-core too with --workspace)
+cargo run -p deskrust-config --example check-config  # reads your real config
+cargo run -p deskrust-net --example cert-fingerprint -- PATH/tls/deskflow.pem
+cargo run -p deskrust-remote-core -- client --dry-run       # prints what a server sends
+cargo run -p deskrust-gui                            # the window (builds deskrust-remote-core too with --workspace)
 ```
 
-`deskflow-core server` and `deskflow-core client` read the same
+`deskrust-remote-core server` and `deskrust-remote-core client` read the same
 `Deskflow.conf` (and, for the server, the layout file) as the C++ core.
 
 ## Bugs found in the C++ while porting

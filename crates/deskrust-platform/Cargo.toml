@@ -1,0 +1,54 @@
+[package]
+name = "deskrust-platform"
+description = "deskrust-remote screen backends: the interface the core drives, and its implementations"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+deskrust-protocol = { path = "../deskrust-protocol" }
+tokio = { version = "1", features = ["sync"] }
+
+# XKB keymaps (libei and X11 clients). 0.1.x: 0.2 needs Rust 1.95.
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+log = "0.4"
+kbvm = { version = "0.1.7", default-features = false }
+# Wayland (libei + portals), pure Rust.
+reis = { version = "0.7", features = ["tokio"], optional = true }
+ashpd = { version = "0.12", default-features = false, features = ["tokio"], optional = true }
+futures-util = { version = "0.3", default-features = false, optional = true }
+rustix = { version = "1", features = ["time", "event"], optional = true }
+# X11 (XTEST, XFIXES), pure Rust: x11rb speaks the protocol itself.
+x11rb = { version = "0.13", default-features = false, features = ["xtest", "xfixes", "xinput", "xkb"], optional = true }
+
+# Windows: the system API, through windows-sys (Rust declarations and
+# import libraries, no C code). Used only in src/mswin/sys.rs.
+[target.'cfg(windows)'.dependencies]
+log = "0.4"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[features]
+default = ["wayland", "x11"]
+wayland = ["dep:reis", "dep:ashpd", "dep:futures-util", "dep:rustix", "tokio/rt", "tokio/time", "tokio/macros"]
+x11 = ["dep:x11rb", "dep:rustix"]
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dev-dependencies]
+reis = { version = "0.7", features = ["tokio", "calloop"] }
+calloop = "0.14"
+tokio = { version = "1", features = ["sync", "rt", "macros", "time"] }
+x11rb = { version = "0.13", default-features = false }
+
+[lints]
+workspace = true

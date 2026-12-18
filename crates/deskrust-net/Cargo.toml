@@ -1,0 +1,28 @@
+[package]
+name = "deskrust-net"
+description = "deskrust-remote transport: TCP, TLS with fingerprint pinning (pure-Rust crypto), framed messages"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+deskrust-protocol = { path = "../deskrust-protocol" }
+# Pure-Rust TLS. Default features are off: they would pull aws-lc-rs (C).
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+# Pre-release, pinned exactly: the only pure-Rust (RustCrypto) provider for rustls.
+rustls-rustcrypto = "=0.1.0-pre.0"
+tokio = { version = "1", features = ["net", "io-util", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"] }
+# Self-signed certificates without ring/aws-lc: we sign with p256 ourselves.
+rcgen = { version = "0.14", default-features = false, features = ["pem"] }
+p256 = "0.14"
+getrandom = { version = "0.4", features = ["sys_rng"] }
+sha2 = "0.11"
+time = { version = "0.3", features = ["std"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["net", "io-util", "time", "rt", "macros"] }
+
+[lints]
+workspace = true
