@@ -18,8 +18,14 @@ struct TempDir(PathBuf);
 impl TempDir {
     fn new() -> Self {
         static N: AtomicU32 = AtomicU32::new(0);
-        let p = std::env::temp_dir().join(format!(
-            "deskrust-ipc-test-{}-{}",
+        // macOS's $TMPDIR is long and socket paths must fit in 104 bytes.
+        let base = if cfg!(target_os = "macos") {
+            PathBuf::from("/tmp")
+        } else {
+            std::env::temp_dir()
+        };
+        let p = base.join(format!(
+            "dr-ipc-{}-{}",
             std::process::id(),
             N.fetch_add(1, Ordering::Relaxed)
         ));

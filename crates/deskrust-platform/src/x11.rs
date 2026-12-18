@@ -51,6 +51,7 @@ x11rb::atom_manager! {
         TEXT_HTML: b"text/html",
         IMAGE_PNG: b"image/png",
         IMAGE_BMP: b"image/bmp",
+        XKB_RULES_NAMES: b"_XKB_RULES_NAMES",
         DESKFLOW_CLIP0,
         DESKFLOW_CLIP1,
     }
@@ -316,6 +317,35 @@ struct Inner {
 }
 
 impl Inner {
+    /// Keyboard layouts as ISO 639 codes, from the XKB layouts the X
+    /// server reports and the rules file that names their languages.
+    fn languages(&self) -> Vec<String> {
+        let raw = self
+            .conn
+            .get_property(
+                false,
+                self.root,
+                self.atoms.XKB_RULES_NAMES,
+                AtomEnum::STRING,
+                0,
+                1024,
+            )
+            .ok()
+            .and_then(|c| c.reply().ok())
+            .map(|r| r.value)
+            .unwrap_or_default();
+        let (rules, layouts) = crate::layouts::xkb_rules_names(&raw);
+        let rules = if rules.is_empty() {
+            "evdev".to_owned()
+        } else {
+            rules
+        };
+        let xml = ["/usr/share/X11/xkb/rules", "/usr/local/share/X11/xkb/rules"]
+            .iter()
+            .find_map(|dir| std::fs::read_to_string(format!("{dir}/{rules}.xml")).ok());
+        crate::layouts::languages_from_xkb(&layouts, xml.as_deref())
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -767,6 +797,10 @@ impl ClientScreen for X11Screen {
             .flatten()
             .or_else(|| s.owned.get(id).cloned().flatten())
     }
+
+    fn languages(&self) -> Vec<String> {
+        self.inner.languages()
+    }
 }
 
 impl ServerScreen for X11Screen {
@@ -865,6 +899,10 @@ impl ServerScreen for X11Screen {
 
     fn clipboard(&mut self, id: ClipboardId) -> Option<ClipboardData> {
         ClientScreen::clipboard(self, id)
+    }
+
+    fn languages(&self) -> Vec<String> {
+        self.inner.languages()
     }
 }
 

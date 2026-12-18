@@ -389,6 +389,19 @@ impl WindowsScreen {
     }
 }
 
+/// Installed keyboard layouts as ISO 639 codes, without duplicates.
+fn installed_languages() -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for id in sys::keyboard_layout_langids() {
+        if let Some(lang) = crate::layouts::language_from_langid(id) {
+            if !out.iter().any(|l| l == lang) {
+                out.push(lang.to_owned());
+            }
+        }
+    }
+    out
+}
+
 impl Drop for WindowsScreen {
     fn drop(&mut self) {
         sys::quit_thread(self.thread_id);
@@ -587,6 +600,10 @@ impl ClientScreen for WindowsScreen {
     fn clipboard(&mut self, id: ClipboardId) -> Option<ClipboardData> {
         self.read_clipboard(id)
     }
+
+    fn languages(&self) -> Vec<String> {
+        installed_languages()
+    }
 }
 
 impl ServerScreen for WindowsScreen {
@@ -659,6 +676,10 @@ impl ServerScreen for WindowsScreen {
 
     fn clipboard(&mut self, id: ClipboardId) -> Option<ClipboardData> {
         self.read_clipboard(id)
+    }
+
+    fn languages(&self) -> Vec<String> {
+        installed_languages()
     }
 }
 

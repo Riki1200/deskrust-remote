@@ -53,6 +53,7 @@ pub struct RecordingScreen {
     cursor: (i32, i32),
     clipboards: [Option<ClipboardData>; 2],
     print: bool,
+    languages: Vec<String>,
 }
 
 impl RecordingScreen {
@@ -70,7 +71,15 @@ impl RecordingScreen {
             cursor: (width / 2, height / 2),
             clipboards: [None, None],
             print: false,
+            languages: Vec::new(),
         }
+    }
+
+    /// Report these keyboard layouts (ISO 639 codes).
+    #[must_use]
+    pub fn with_languages(mut self, languages: &[&str]) -> Self {
+        self.languages = languages.iter().map(|l| (*l).to_owned()).collect();
+        self
     }
 
     /// Also print each call to stdout.
@@ -105,6 +114,10 @@ impl RecordingScreen {
 }
 
 impl ClientScreen for RecordingScreen {
+    fn languages(&self) -> Vec<String> {
+        self.languages.clone()
+    }
+
     fn shape(&self) -> Rect {
         self.shape
     }

@@ -75,6 +75,9 @@ impl ServerScreen for Primary {
     fn clipboard(&mut self, _id: u8) -> Option<ClipboardData> {
         self.0.lock().unwrap().clipboard.clone()
     }
+    fn languages(&self) -> Vec<String> {
+        vec!["en".into(), "de".into()]
+    }
 }
 
 async fn wait_for(what: &str, mut f: impl FnMut() -> bool) {
@@ -129,7 +132,8 @@ async fn server_and_client_share_input_and_clipboard() {
         notify,
     ));
 
-    let mut screen = RecordingScreen::new(1280, 720);
+    // The client lacks the server's German layout.
+    let mut screen = RecordingScreen::new(1280, 720).with_languages(&["en"]);
     let log = screen.log();
     let options = ClientOptions {
         server: format!("127.0.0.1:{port}"),
@@ -147,9 +151,13 @@ async fn server_and_client_share_input_and_clipboard() {
         connect_timeout: Duration::from_secs(5),
     };
     let (client_events, mut client_events_rx) = tokio::sync::mpsc::unbounded_channel();
+    let client_notes: Arc<Mutex<Vec<CoreEvent>>> = Arc::default();
+    let client_notify: Notifier = {
+        let notes = Arc::clone(&client_notes);
+        Arc::new(move |e| notes.lock().unwrap().push(e))
+    };
     let client = tokio::spawn(async move {
-        let notify = deskrust_client::no_notifier();
-        run_client(&options, &mut screen, &mut client_events_rx, &notify).await;
+        run_client(&options, &mut screen, &mut client_events_rx, &client_notify).await;
     });
 
     wait_for("the client to join", || {
@@ -157,6 +165,13 @@ async fn server_and_client_share_input_and_clipboard() {
             .lock()
             .unwrap()
             .contains(&CoreEvent::ConnectedClients(vec!["laptop".into()]))
+    })
+    .await;
+    wait_for("the client to warn about the missing layout", || {
+        client_notes
+            .lock()
+            .unwrap()
+            .contains(&CoreEvent::MissingKeyboardLayouts("de".into()))
     })
     .await;
 

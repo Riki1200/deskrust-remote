@@ -14,6 +14,7 @@ pub mod ei_capture;
 mod ei_portal;
 pub mod keyboard;
 pub mod keysym;
+pub mod layouts;
 pub mod mac_keys;
 #[cfg(target_os = "macos")]
 pub mod macos;
@@ -218,6 +219,11 @@ pub trait ServerScreen: Send {
     /// Another screen's clipboard became this one's.
     fn set_clipboard(&mut self, id: ClipboardId, data: &ClipboardData);
     fn clipboard(&mut self, id: ClipboardId) -> Option<ClipboardData>;
+    /// Keyboard layouts of this computer as two-letter ISO 639 codes, sent
+    /// to clients so they can warn about missing ones; empty if unknown.
+    fn languages(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 impl<T: ServerScreen + ?Sized> ServerScreen for Box<T> {
@@ -259,5 +265,8 @@ impl<T: ServerScreen + ?Sized> ServerScreen for Box<T> {
     }
     fn clipboard(&mut self, id: ClipboardId) -> Option<ClipboardData> {
         (**self).clipboard(id)
+    }
+    fn languages(&self) -> Vec<String> {
+        (**self).languages()
     }
 }

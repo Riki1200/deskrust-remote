@@ -29,8 +29,9 @@ use windows_sys::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, GetKeyboardLayout, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
-    MAPVK_VK_TO_VSC, MAPVK_VSC_TO_VK, MOUSEINPUT, MapVirtualKeyExW, SendInput, ToUnicodeEx,
+    GetKeyState, GetKeyboardLayout, GetKeyboardLayoutList, HKL, INPUT, INPUT_0, INPUT_KEYBOARD,
+    INPUT_MOUSE, KEYBDINPUT, MAPVK_VK_TO_VSC, MAPVK_VSC_TO_VK, MOUSEINPUT, MapVirtualKeyExW,
+    SendInput, ToUnicodeEx,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, CreateCursor, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
@@ -154,6 +155,19 @@ pub(crate) fn without_acceleration(f: impl FnOnce()) {
             SystemParametersInfoW(SPI_SETMOUSESPEED, 0, speed as usize as *mut c_void, 0);
         }
     }
+}
+
+/// Language ids of the installed keyboard layouts (the low word of each
+/// `HKL`).
+pub(crate) fn keyboard_layout_langids() -> Vec<u16> {
+    let mut hkls: [HKL; 64] = [std::ptr::null_mut(); 64];
+    // SAFETY: the buffer holds 64 handles and we pass 64 as its size.
+    let n = unsafe { GetKeyboardLayoutList(64, hkls.as_mut_ptr()) };
+    let n = usize::try_from(n).unwrap_or(0).min(hkls.len());
+    hkls[..n]
+        .iter()
+        .map(|&h| (h as usize & 0xFFFF) as u16)
+        .collect()
 }
 
 /// Caps, Num and Scroll Lock as the system sees them.

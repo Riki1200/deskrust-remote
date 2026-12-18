@@ -410,14 +410,12 @@ mod unix {
         }
 
         let parent = path.parent().unwrap_or(Path::new("."));
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
         let nanos = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.subsec_nanos());
-        let private = parent.join(format!(".{name}.{}.{nanos}", std::process::id()));
+        // Short on purpose: socket paths are limited to 104 bytes on macOS
+        // (108 on Linux), and $TMPDIR is already long there.
+        let private = parent.join(format!(".ipc{:x}{nanos:x}", std::process::id()));
         std::fs::DirBuilder::new().mode(0o700).create(&private)?;
         let staged = private.join("s");
         let result = (|| {

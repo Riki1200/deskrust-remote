@@ -16,7 +16,7 @@ jobs:
     name: Format and clippy (all platforms)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
@@ -38,16 +38,18 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test --workspace --locked
+      - name: Test
+        shell: bash
+        run: bash .github/ci/test.sh
 
   msrv:
     name: Minimum Rust version (1.87)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@1.87
       - uses: Swatinem/rust-cache@v2
       - run: cargo check --workspace --all-targets --locked
@@ -82,7 +84,7 @@ jobs:
             image: archlinux:latest
             setup: pacman -Syu --noconfirm rust gcc
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install the toolchain
         run: ${{ matrix.setup }}
       - name: Build and test
@@ -91,14 +93,14 @@ jobs:
           if [ -f "$HOME/.cargo/env" ]; then . "$HOME/.cargo/env"; fi
           cargo --version
           cargo build --workspace --locked
-          cargo test --workspace --locked
+          bash .github/ci/test.sh
 
   freebsd:
     name: Build and test on FreeBSD (experimental)
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: vmactions/freebsd-vm@v1
         with:
           usesh: true

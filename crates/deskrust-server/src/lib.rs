@@ -73,6 +73,11 @@ pub async fn run_server<S: ServerScreen>(
         listener.local_addr()?
     );
     notify(CoreEvent::ConnectionState(ConnectionState::Listening));
+    // Sent to protocol 1.8 clients, which warn about layouts they lack.
+    let languages: std::sync::Arc<str> = screen.languages().concat().into();
+    if !languages.is_empty() {
+        log::debug!("keyboard layouts: {languages}");
+    }
     let mut server = Server::new(config, name, screen, notify.clone());
 
     let (from_tx, mut from_rx) = mpsc::unbounded_channel::<FromClient>();
@@ -95,6 +100,7 @@ pub async fn run_server<S: ServerScreen>(
                 tokio::spawn(client_task(
                     next_conn,
                     incoming,
+                    std::sync::Arc::clone(&languages),
                     options.protocol,
                     options.handshake_timeout,
                     from_tx.clone(),
@@ -161,6 +167,7 @@ async fn sleep_until(deadline: Option<Instant>) {
 async fn client_task(
     conn: u64,
     incoming: deskrust_net::Incoming,
+    languages: std::sync::Arc<str>,
     protocol: NetworkProtocol,
     timeout: Duration,
     to_server: UnboundedSender<FromClient>,
@@ -223,6 +230,13 @@ async fn client_task(
         let _ = writer.send_message(&refusal, minor).await;
         let _ = writer.shutdown().await;
         return;
+    }
+    // C++ `ClientProxy1_8::synchronizeLanguages`.
+    let sync = Message::LanguageSync {
+        languages: languages.to_string(),
+    };
+    if !languages.is_empty() && minor >= sync.min_minor() {
+        let _ = writer.send_message(&sync, minor).await;
     }
 
     let write = writer_loop(writer, rx, minor);
