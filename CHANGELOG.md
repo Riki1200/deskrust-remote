@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The app no longer starts sharing by itself when it opens. "Start the
+  core when the app opens" is now off by default and uses its own setting
+  (`gui/startOnOpen`); Deskflow's `gui/startCoreWithGui`, which was on by
+  default and came along with imported settings, is ignored.
+- A newly opened window ignores clicks and keys for one second: on Wayland
+  it could receive the end of a click meant for the window under it and
+  press Start (or Trust) on its own.
 - The macOS `.app` is ad-hoc signed as a whole, so macOS no longer has a
   reason to call it damaged. It is still not notarised: open it once, then
   press **Open Anyway** in System Settings → Privacy & Security.

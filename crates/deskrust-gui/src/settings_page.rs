@@ -73,7 +73,7 @@ impl Form {
             .to_string();
         Self {
             language: core.language,
-            start_core_with_gui: flag("gui/startCoreWithGui", true),
+            start_core_with_gui: flag(crate::app::AUTOSTART_KEY, false),
             close_to_tray: flag("gui/closeToTray", true),
             log_level: str_or(settings, "log/level", "INFO").to_ascii_uppercase(),
             log_to_file: flag("log/toFile", false),
@@ -106,7 +106,9 @@ impl Form {
 
     pub(crate) fn save(&self, ed: &mut SettingsEditor) {
         ed.set("core/language", self.language.as_str());
-        ed.set("gui/startCoreWithGui", self.start_core_with_gui);
+        ed.set(crate::app::AUTOSTART_KEY, self.start_core_with_gui);
+        // Deskflow's key (on by default) is not used: drop it.
+        ed.remove("gui/startCoreWithGui");
         ed.set("gui/closeToTray", self.close_to_tray);
         ed.set("log/level", self.log_level.as_str());
         ed.set("log/toFile", self.log_to_file);

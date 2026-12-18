@@ -149,13 +149,12 @@ Rust GUI writes the Qt key.
 ## Build
 
 ```sh
-cd rust
 cargo test --workspace
 cargo clippy --workspace --all-targets
 cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu
 cargo run -p deskrust-config --example check-config  # reads your real config
 cargo run -p deskrust-net --example cert-fingerprint -- PATH/tls/deskflow.pem
-cargo run -p deskrust-remote-core -- client --dry-run       # prints what a server sends
+cargo run -p deskrust-core -- client --dry-run       # prints what a server sends
 cargo run -p deskrust-gui                            # the window (builds deskrust-remote-core too with --workspace)
 ```
 

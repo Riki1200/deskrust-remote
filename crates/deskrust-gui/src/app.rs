@@ -20,6 +20,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 
+/// Start the core when the app opens. Ours, off by default.
+pub(crate) const AUTOSTART_KEY: &str = "gui/startOnOpen";
+
 const LOG_LINES: usize = 5000;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -124,6 +127,12 @@ struct TrustPrompt {
 /// How long the trust button stays disabled after the dialog appears.
 const TRUST_ARM_DELAY: std::time::Duration = std::time::Duration::from_millis(1500);
 
+/// How long a newly opened window ignores clicks and keys. On Wayland a
+/// new window can receive the end of a click (or a key) that was meant for
+/// the window under it, and egui then "clicks" whatever button is there:
+/// Start, or Trust. Seen on GNOME.
+const INPUT_GUARD: std::time::Duration = std::time::Duration::from_millis(1000);
+
 pub(crate) struct App {
     settings_path: PathBuf,
     settings: Settings,
@@ -148,6 +157,8 @@ pub(crate) struct App {
     last_tray_state: Option<(bool, String)>,
     screenshot: Option<Screenshot>,
     logo: egui::TextureHandle,
+    /// When the window opened, for [`INPUT_GUARD`].
+    opened_at: std::time::Instant,
 }
 
 impl std::fmt::Debug for App {
@@ -252,6 +263,7 @@ impl App {
                 requested: false,
             }),
             logo,
+            opened_at: std::time::Instant::now(),
         };
         if let Some(from) = imported {
             app.push_log(format!(
@@ -260,10 +272,13 @@ impl App {
                 app.settings_path.display()
             ));
         }
+        // Sharing starts only when the user asks: off unless turned on in
+        // Settings. Deskflow's `gui/startCoreWithGui` (on by default, and
+        // carried over from imported settings) is deliberately not read.
         let autostart = app
             .settings
-            .value("gui/startCoreWithGui")
-            .is_none_or(|v| v.as_bool());
+            .value(AUTOSTART_KEY)
+            .is_some_and(|v| v.as_bool());
         if autostart && has_mode {
             app.start();
         }
@@ -1376,6 +1391,20 @@ impl App {
 }
 
 impl eframe::App for App {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        if self.opened_at.elapsed() < INPUT_GUARD {
+            raw_input.events.retain(|e| {
+                !matches!(
+                    e,
+                    egui::Event::PointerButton { .. }
+                        | egui::Event::Key { .. }
+                        | egui::Event::Text(_)
+                )
+            });
+            ctx.request_repaint_after(INPUT_GUARD);
+        }
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.handle_events();
         self.handle_tray(ctx);
