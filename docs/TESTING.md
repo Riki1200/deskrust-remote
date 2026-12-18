@@ -16,7 +16,8 @@ Everything that fails gets a short report (see [Reporting](#reporting-a-problem)
 4. [Checklists](#4-checklists)
 5. [Test plan by pair](#5-test-plan-by-pair)
 6. [Known limitations](#6-known-limitations-not-bugs)
-7. [Reporting a problem](#reporting-a-problem)
+7. [When the client cannot connect](#when-the-client-cannot-connect)
+8. [Reporting a problem](#reporting-a-problem)
 
 ## 1. The computers
 
@@ -331,6 +332,35 @@ them:
   TIFF does not send its image.
 - **Not signed:** Windows SmartScreen and macOS Gatekeeper warn the first
   time (see [Install](#2-install)).
+
+## When the client cannot connect
+
+The client's home page shows a yellow notice with what to check. The usual
+cases on one home network:
+
+- **"No route to host" / "Host is down"** (cannot reach the server): the
+  client's computer got no answer at all from that address on the local
+  network. Firewalls do not cause this; one of these does:
+  1. The address is wrong or old. Read it on the **server's** home page
+     just before connecting (addresses change after a restart).
+  2. The server is asleep. Laptops and Macs leave the network when the lid
+     is closed or they sleep.
+  3. The router keeps Wi-Fi devices apart ("AP isolation", "client
+     isolation", "wireless isolation", or a guest network). Test from each
+     computer: `ping <other computer's address>`. If both reach the router
+     but not each other, turn that option off in the router, put both on
+     the main network (not the guest one), or connect one by cable.
+  4. On a Mac, the Local Network permission is off (Privacy & Security →
+     Local Network).
+- **"Connection refused"**: the server computer answered but is not
+  sharing: press Start there, and use the same port on both.
+- **No answer (timed out)**: the server's firewall drops the connection.
+  On Windows, set the network to **Private** and allow DeskRust Remote
+  when asked; on Fedora, `sudo firewall-cmd --list-all` must allow port
+  24800 (Fedora Workstation does by default).
+
+On Linux, `ip neigh show <address>` shows `FAILED` or `INCOMPLETE` when
+nothing answers at that address on the local network.
 
 ## Reporting a problem
 
