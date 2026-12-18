@@ -7,9 +7,14 @@
 //!   while another screen has the cursor, swallow input and forward it. A
 //!   1×1 window with a blank cursor sits under the parked cursor.
 //!
-//! Every system call is in [`sys`]. What still needs the C++ core: the
-//! secure desktop (UAC prompts, the logon screen) and Ctrl+Alt+Del (both
-//! need the daemon running as a service), the screensaver, keyboard layout
+//! - Secure desktop: input to UAC prompts, the logon and lock screens goes
+//!   to another desktop. Every thread that injects, hooks or owns the
+//!   window follows the desktop that receives input; this only succeeds
+//!   when the core runs as SYSTEM, started by the service
+//!   (`deskrust-remote-daemon`). Ctrl+Alt+Del is asked of the service too,
+//!   which calls `SendSAS`.
+//!
+//! Every system call is in [`sys`]. Not done yet: keyboard layout
 //! switching on the client, and hotkeys while the cursor is here.
 
 mod sys;
@@ -27,15 +32,15 @@ use crate::{
 };
 use deskrust_protocol::clipboard::{ClipboardData, Format};
 use deskrust_protocol::keys::{
-    ButtonId, KEY_DELETE, KEY_NONE, KeyButton, KeyId, MOD_CAPS_LOCK, MOD_NUM_LOCK, MOD_SCROLL_LOCK,
-    ModifierMask,
+    ButtonId, KEY_DELETE, KEY_NONE, KeyButton, KeyId, MOD_ALT, MOD_CAPS_LOCK, MOD_CONTROL,
+    MOD_NUM_LOCK, MOD_SCROLL_LOCK, ModifierMask,
 };
 use deskrust_protocol::message::ClipboardId;
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
-use sys::{HookEvent, SystemLayout, Window, WindowEvent};
+use sys::{HookEvent, LoopEnd, SystemLayout, Window, WindowEvent};
 
 const KEYEVENTF_EXTENDEDKEY: u32 = 0x0001;
 const KEYEVENTF_KEYUP: u32 = 0x0002;
@@ -270,7 +275,12 @@ impl Capture {
 
 /// A Windows screen: a client or a server, per constructor.
 pub struct WindowsScreen {
-    window: Window,
+    /// The backend window; replaced when the backend moves to another
+    /// desktop.
+    window: SharedWindow,
+    /// Keys whose press was sent as Ctrl+Alt+Del through the service:
+    /// their release is not injected.
+    sas_keys: HashSet<KeyButton>,
     thread_id: u32,
     thread: Option<JoinHandle<()>>,
     capture: Arc<Mutex<Capture>>,
@@ -357,15 +367,17 @@ impl WindowsScreen {
     fn start(sink: Sink) -> Result<Self, String> {
         sys::set_dpi_aware();
         let capture = Arc::new(Mutex::new(Capture::new()));
+        let window = SharedWindow::default();
         let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel(1);
         let thread = {
             let capture = Arc::clone(&capture);
+            let window = window.clone();
             std::thread::Builder::new()
                 .name("deskrust-windows".into())
-                .spawn(move || window_thread(&sink, &capture, &ready_tx))
+                .spawn(move || window_thread(&sink, &capture, &window, &ready_tx))
                 .map_err(|e| e.to_string())?
         };
-        let (window, thread_id) = ready_rx
+        let thread_id = ready_rx
             .recv()
             .map_err(|_| "the backend thread stopped".to_owned())??;
         let layout = SystemLayout::of_foreground();
@@ -381,6 +393,7 @@ impl WindowsScreen {
             keymap,
             unicode: HashMap::new(),
             saver: None,
+            sas_keys: HashSet::new(),
         })
     }
 
@@ -406,7 +419,7 @@ impl WindowsScreen {
         if id != 0 {
             return None; // Windows has one clipboard, no selection
         }
-        let sys::ClipboardContents { text, html, dib } = sys::read_clipboard(self.window)?;
+        let sys::ClipboardContents { text, html, dib } = sys::read_clipboard(self.window.get())?;
         let mut data = ClipboardData::default();
         if let Some(text) = text {
             data.formats.insert(Format::Text, text_from_windows(&text));
@@ -428,7 +441,7 @@ impl WindowsScreen {
         let text = data.formats.get(&Format::Text).map(|t| text_to_windows(t));
         let html = data.formats.get(&Format::Html).map(|h| html_to_windows(h));
         let dib = data.formats.get(&Format::Bitmap).map(Vec::as_slice);
-        if !sys::write_clipboard(self.window, text.as_deref(), html.as_deref(), dib) {
+        if !sys::write_clipboard(self.window.get(), text.as_deref(), html.as_deref(), dib) {
             log::warn!("cannot write the clipboard");
         }
     }
@@ -456,9 +469,59 @@ impl Drop for WindowsScreen {
     }
 }
 
-type Ready = std::sync::mpsc::SyncSender<Result<(Window, u32), String>>;
+/// The current backend window, readable from any thread.
+#[derive(Debug, Clone, Default)]
+struct SharedWindow(Arc<AtomicUsize>);
 
-fn window_thread(sink: &Sink, capture: &Arc<Mutex<Capture>>, ready: &Ready) {
+impl SharedWindow {
+    fn get(&self) -> Window {
+        Window::from_raw(self.0.load(Ordering::Acquire))
+    }
+
+    fn set(&self, window: Window) {
+        self.0.store(window.to_raw(), Ordering::Release);
+    }
+}
+
+/// The window thread's id, or why it could not start.
+type Ready = std::sync::mpsc::SyncSender<Result<u32, String>>;
+
+/// The window thread: owns the backend window (and, for a server, the
+/// hooks). When input moves to another desktop it drops them, moves there
+/// and builds them again.
+fn window_thread(sink: &Sink, capture: &Arc<Mutex<Capture>>, shared: &SharedWindow, ready: &Ready) {
+    let mut first = true;
+    loop {
+        sys::follow_input_desktop();
+        let window = create_window(sink, capture);
+        match &window {
+            Ok(w) => {
+                shared.set(*w);
+                if first {
+                    let _ = ready.send(Ok(sys::current_thread_id()));
+                }
+            }
+            Err(e) if first => {
+                let _ = ready.send(Err(e.clone()));
+                return;
+            }
+            // Keep running without a window until the next desktop change.
+            Err(e) => log::warn!("windows backend: {e}"),
+        }
+        first = false;
+        let end = sys::run_message_loop();
+        if let Ok(w) = window {
+            w.destroy();
+        }
+        if end == LoopEnd::Quit {
+            return;
+        }
+    }
+}
+
+/// The backend window and, for a server, the input hooks, on the calling
+/// thread's desktop.
+fn create_window(sink: &Sink, capture: &Arc<Mutex<Capture>>) -> Result<Window, String> {
     let window = {
         let sink = sink.clone();
         let capture = Arc::clone(capture);
@@ -479,25 +542,16 @@ fn window_thread(sink: &Sink, capture: &Arc<Mutex<Capture>>, ready: &Ready) {
             }
         })
     };
-    let window = match window {
-        Ok(w) => w,
-        Err(e) => {
-            let _ = ready.send(Err(e));
-            return;
-        }
-    };
+    let window = window?;
     if let Sink::Server(_) = sink {
         let sink = sink.clone();
         let capture = Arc::clone(capture);
         if let Err(e) = sys::install_hooks(move |event| lock(&capture).on_hook(event, &sink)) {
             window.destroy();
-            let _ = ready.send(Err(e));
-            return;
+            return Err(e);
         }
     }
-    let _ = ready.send(Ok((window, sys::current_thread_id())));
-    sys::run_message_loop();
-    window.destroy();
+    Ok(window)
 }
 
 /// Press or release a key-map keycode.
@@ -567,7 +621,18 @@ impl ClientScreen for WindowsScreen {
         self.release_all();
     }
 
-    fn key_down(&mut self, key: KeyId, _mask: ModifierMask, button: KeyButton, _language: &str) {
+    fn key_down(&mut self, key: KeyId, mask: ModifierMask, button: KeyButton, _language: &str) {
+        if key == KEY_DELETE && mask & (MOD_CONTROL | MOD_ALT) == MOD_CONTROL | MOD_ALT {
+            if sys::request_secure_attention() {
+                log::info!("Ctrl+Alt+Del sent through the service");
+                self.sas_keys.insert(button);
+                return;
+            }
+            log::info!(
+                "Ctrl+Alt+Del needs the DeskRust Remote service \
+                 (deskrust-remote-daemon install); sending the keys instead"
+            );
+        }
         self.refresh_layout();
         if self.keyboard.key_down(&mut send_keycode, key, button) {
             return;
@@ -588,6 +653,9 @@ impl ClientScreen for WindowsScreen {
         button: KeyButton,
         language: &str,
     ) {
+        if self.sas_keys.contains(&button) {
+            return;
+        }
         // Windows does not repeat injected keys: send the downs.
         for _ in 0..count.min(64) {
             if let Some(units) = self.unicode.get(&button) {
@@ -599,6 +667,9 @@ impl ClientScreen for WindowsScreen {
     }
 
     fn key_up(&mut self, key: KeyId, _mask: ModifierMask, button: KeyButton) {
+        if self.sas_keys.remove(&button) {
+            return;
+        }
         if let Some(units) = self.unicode.remove(&button) {
             send_unicode(&units, false);
         } else {
@@ -634,7 +705,7 @@ impl ClientScreen for WindowsScreen {
 
     fn screensaver(&mut self, active: bool) {
         if active {
-            self.window.start_screensaver();
+            self.window.get().start_screensaver();
         } else {
             // Any input ends a screensaver; a one-pixel nudge is enough.
             sys::send_mouse(wk::MOUSEEVENTF_MOVE, 1, 0, 0);
@@ -672,7 +743,7 @@ impl ServerScreen for WindowsScreen {
 
     fn disable(&mut self) {
         lock(&self.capture).mode = Mode::Watch;
-        self.window.hide();
+        self.window.get().hide();
     }
 
     fn enter(&mut self, x: i32, y: i32) {
@@ -682,7 +753,7 @@ impl ServerScreen for WindowsScreen {
             c.sent.clear();
             c.local.clear();
         }
-        self.window.hide();
+        self.window.get().hide();
         sys::set_cursor_pos(x, y);
     }
 
@@ -708,7 +779,7 @@ impl ServerScreen for WindowsScreen {
             c.mode = Mode::Relay;
         }
         // Window first, so the parked cursor sits over it and is hidden.
-        self.window.show_at(center.0, center.1);
+        self.window.get().show_at(center.0, center.1);
         sys::set_cursor_pos(center.0, center.1);
         true
     }

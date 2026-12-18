@@ -63,7 +63,7 @@ one machine (`127.0.0.1`), the core in `--dry-run` mode.
 |---|---|---|---|
 | Linux, X11 | XTEST | XInput2 | yes, live |
 | Linux, Wayland | libei via the RemoteDesktop portal | libei via the InputCapture portal | against a fake compositor only |
-| Windows (x64, ARM64) | `SendInput` | low-level hooks | builds; **not yet run on Windows** |
+| Windows (x64, ARM64) | `SendInput`; UAC, logon screen and Ctrl+Alt+Del with the service | low-level hooks | builds; **not yet run on Windows** |
 | macOS (Intel, Apple Silicon) | CoreGraphics events | CoreGraphics event tap | builds; **not yet run on a Mac** |
 | FreeBSD and other BSDs | X11 path | X11 path | not yet built |
 
@@ -122,6 +122,36 @@ The settings live in `~/.config/deskrust-remote/` on Linux,
 `~/Library/Application Support/deskrust-remote/` on macOS, in the same INI
 format as Deskflow's.
 
+The app never starts sharing by itself: press **Start**, or turn on "Start
+the core when the app opens" in **Settings**.
+
+### Windows: UAC prompts, the logon screen and Ctrl+Alt+Del
+
+A program running as you cannot reach UAC prompts, the logon and lock
+screens, or send Ctrl+Alt+Del. For that, install the service
+(`deskrust-remote-daemon.exe`, in the Windows `.zip`). It runs the core as
+SYSTEM in the session at the screen. Set everything up in the app first
+(mode, screens, and trust the other computers once), stop it there, then,
+in a terminal opened as administrator, in the folder you unzipped:
+
+```powershell
+.\deskrust-remote-daemon.exe install                  # starts now, not with Windows
+.\deskrust-remote-daemon.exe install --start-at-boot  # also with Windows
+.\deskrust-remote-daemon.exe sync       # after changing settings in the app
+.\deskrust-remote-daemon.exe status
+.\deskrust-remote-daemon.exe stop       # or start
+.\deskrust-remote-daemon.exe uninstall
+```
+
+`install` copies the programs to `C:\Program Files\DeskRust Remote` and your
+settings, certificate and trusted computers to its `config` folder, which
+only administrators can change: SYSTEM never reads files an ordinary user
+could edit. The core's output goes to `config\core.log`. While the service
+runs, do not press Start in the app (both would share the computer), and
+new computers cannot be trusted from the service: trust them in the app,
+then `sync`. Only the session at the physical screen is followed, not
+Remote Desktop sessions.
+
 ## Languages
 
 English is the default. Pick another one in **Settings → Language**. Each
@@ -155,6 +185,7 @@ interface is missing from any language.
 | `deskrust-platform` | Input capture and injection, clipboard, per system |
 | `deskrust-core` | `deskrust-remote-core`, the background process |
 | `deskrust-gui` | `deskrust-remote`, the window |
+| `deskrust-daemon` | `deskrust-remote-daemon`, the Windows service |
 
 [`docs/UI.md`](docs/UI.md) describes the interface: pages, adaptive
 layout, design tokens and components. [`docs/PORTING.md`](docs/PORTING.md)
@@ -174,6 +205,9 @@ cargo clippy --workspace --all-targets
 - The trust button of the first-connection dialog only becomes clickable
   after a moment, so a click meant for something else cannot accept a
   computer by accident.
+- The Windows service runs the core as SYSTEM. It is installed under
+  Program Files with a copy of the settings that only administrators can
+  change, and only SYSTEM can ask it for Ctrl+Alt+Del.
 - Only use it on networks you trust; anyone who can reach the server's port
   can ask to connect (you still have to accept their signature).
 

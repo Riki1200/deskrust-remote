@@ -52,7 +52,9 @@ does not use them.
 | `deskrust-remote-core` | The `deskrust-remote-core` binary the GUI starts: `server` or `client`, IPC, logging. | done |
 | `deskrust-gui` | The `deskflow` window (egui): mode, computer name, server address, start/stop, status over IPC, log, screen layout editor, settings, trust dialogs, tray icon, English and Spanish. | done; **not yet opened on a real desktop** |
 
-Not started: the Windows daemon/service. macOS servers do not report their
+`deskrust-daemon` (`deskrust-remote-daemon`) is the Windows service: it runs
+the core as SYSTEM in the console session and sends Ctrl+Alt+Del with
+`SendSAS` (built, not yet run on Windows). macOS servers do not report their
 screensaver yet, and macOS does not report its keyboard layouts.
 
 ## Platform backends
@@ -76,9 +78,15 @@ screensaver yet, and macOS does not report its keyboard layouts.
   display notifications) and, on a server, the low-level hooks.
 - The client types characters its layout lacks with `KEYEVENTF_UNICODE`; the
   C++ client drops them.
-- Missing compared to C++: the secure desktop (UAC prompts, logon screen)
-  and Ctrl+Alt+Del, which need the daemon running as a service; the
-  screensaver; switching the client's keyboard layout to the server's;
+- Secure desktop: every thread that injects input, hooks it or owns the
+  window follows the desktop that receives input (`OpenInputDesktop` /
+  `SetThreadDesktop`), which works when the service runs the core as
+  SYSTEM. Ctrl+Alt+Del signals an event only SYSTEM may signal; the service
+  then calls `SendSAS`, as C++ `MSWindowsWatchdog` does.
+- Unlike the C++ daemon, the service reads a copy of the settings under
+  Program Files (only administrators can change it), never the user's own
+  files, and the GUI does not talk to it.
+- Missing compared to C++: the screensaver; switching the client's keyboard layout to the server's;
   hotkeys while the cursor is on the server; bitmaps on the clipboard.
 
 ## TLS
@@ -136,7 +144,8 @@ own folder (or `PATH`), stopping it with the IPC `stop` command.
   empty, when the system language does; English otherwise.
 
 Not ported from the Qt GUI: the update check, the Windows daemon mode
-(`core/processMode`), enter/exit commands, and the hotkey editor dialog (the
+switch (`core/processMode`; the service is installed from the command line
+instead), enter/exit commands, and the hotkey editor dialog (the
 hotkeys are edited as text). Hotkeys the Qt GUI keeps in
 `internalConfig/hotkeys` are carried over through the layout file's options
 section, not that list.

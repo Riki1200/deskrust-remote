@@ -9,11 +9,13 @@
 
 use crate::Rect;
 use crate::win_keys::{Layout, Toggles, Typed, VK_CAPITAL, VK_NUMLOCK, VK_SCROLL, VK_SPACE};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr::{null, null_mut};
-use windows_sys::Win32::Foundation::{GlobalFree, HWND, LPARAM, LRESULT, POINT, WPARAM};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, GlobalFree, HANDLE, HWND, LPARAM, LRESULT, POINT, WPARAM,
+};
 use windows_sys::Win32::Graphics::Gdi::SC_SCREENSAVE;
 use windows_sys::Win32::System::DataExchange::{
     AddClipboardFormatListener, CloseClipboard, EmptyClipboard, GetClipboardData,
@@ -25,7 +27,15 @@ use windows_sys::Win32::System::Memory::{
     GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
 };
 use windows_sys::Win32::System::Ole::{CF_DIB, CF_UNICODETEXT};
-use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+use windows_sys::Win32::System::StationsAndDesktops::{
+    CloseDesktop, DESKTOP_CREATEMENU, DESKTOP_CREATEWINDOW, DESKTOP_ENUMERATE, DESKTOP_HOOKCONTROL,
+    DESKTOP_JOURNALPLAYBACK, DESKTOP_JOURNALRECORD, DESKTOP_READOBJECTS, DESKTOP_WRITEOBJECTS,
+    DF_ALLOWOTHERACCOUNTHOOK, GetThreadDesktop, GetUserObjectInformationW, HDESK, OpenInputDesktop,
+    SetThreadDesktop, UOI_NAME,
+};
+use windows_sys::Win32::System::Threading::{
+    EVENT_MODIFY_STATE, GetCurrentThreadId, OpenEventW, SetEvent,
+};
 use windows_sys::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
@@ -37,14 +47,14 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, CreateCursor, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
     GetCursorPos, GetForegroundWindow, GetMessageW, GetSystemMetrics, GetWindowThreadProcessId,
-    HWND_TOPMOST, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_INJECTED, LLKHF_UP, LLMHF_INJECTED, MSG,
-    MSLLHOOKSTRUCT, PostMessageW, PostThreadMessageW, RegisterClassW, SM_CXVIRTUALSCREEN,
-    SM_CYVIRTUALSCREEN, SM_SWAPBUTTON, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SPI_GETMOUSE,
-    SPI_GETMOUSESPEED, SPI_GETSCREENSAVERRUNNING, SPI_SETMOUSE, SPI_SETMOUSESPEED, SWP_HIDEWINDOW,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetCursorPos, SetWindowPos,
-    SetWindowsHookExW, SystemParametersInfoW, TranslateMessage, UnhookWindowsHookEx,
+    HWND_TOPMOST, KBDLLHOOKSTRUCT, KillTimer, LLKHF_EXTENDED, LLKHF_INJECTED, LLKHF_UP,
+    LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, PostMessageW, PostThreadMessageW, RegisterClassW,
+    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_SWAPBUTTON, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+    SPI_GETMOUSE, SPI_GETMOUSESPEED, SPI_GETSCREENSAVERRUNNING, SPI_SETMOUSE, SPI_SETMOUSESPEED,
+    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetCursorPos, SetTimer,
+    SetWindowPos, SetWindowsHookExW, SystemParametersInfoW, TranslateMessage, UnhookWindowsHookEx,
     WH_KEYBOARD_LL, WH_MOUSE_LL, WM_CLIPBOARDUPDATE, WM_DISPLAYCHANGE, WM_QUIT, WM_SYSCOMMAND,
-    WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    WM_TIMER, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 /// NUL-terminated UTF-16 for the system's `PCWSTR` arguments.
@@ -80,6 +90,7 @@ pub(crate) fn buttons_swapped() -> bool {
 }
 
 pub(crate) fn cursor_pos() -> Option<(i32, i32)> {
+    follow_input_desktop_soon();
     let mut p = POINT { x: 0, y: 0 };
     // SAFETY: `p` is a valid, writable POINT for the duration of the call.
     let ok = unsafe { GetCursorPos(&raw mut p) } != 0;
@@ -87,11 +98,13 @@ pub(crate) fn cursor_pos() -> Option<(i32, i32)> {
 }
 
 pub(crate) fn set_cursor_pos(x: i32, y: i32) -> bool {
+    follow_input_desktop_soon();
     // SAFETY: plain values.
     unsafe { SetCursorPos(x, y) != 0 }
 }
 
 fn send(input: &INPUT) {
+    follow_input_desktop_soon();
     // SAFETY: one initialised INPUT, with its exact size.
     unsafe { SendInput(1, input, size_of::<INPUT>() as i32) };
 }
@@ -365,6 +378,16 @@ impl Window {
         self.0 as HWND
     }
 
+    /// For sharing the current window across threads (it changes when the
+    /// backend moves to another desktop).
+    pub(crate) fn to_raw(self) -> usize {
+        self.0
+    }
+
+    pub(crate) fn from_raw(raw: usize) -> Self {
+        Self(raw)
+    }
+
     /// Create the window on the calling thread, which must then run
     /// [`run_message_loop`]. `handler` runs on that thread.
     pub(crate) fn create(handler: impl FnMut(WindowEvent) + 'static) -> Result<Self, String> {
@@ -479,20 +502,196 @@ impl Window {
     }
 }
 
-/// Dispatch this thread's messages until [`quit_thread`].
-pub(crate) fn run_message_loop() {
+/// Why [`run_message_loop`] returned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LoopEnd {
+    /// [`quit_thread`] was called.
+    Quit,
+    /// Input now goes to another desktop (a UAC prompt, the logon or lock
+    /// screen, or back): the thread must drop its window and hooks and
+    /// move there, see [`follow_input_desktop`].
+    DesktopChanged,
+}
+
+/// How often the window thread checks which desktop receives input.
+const DESKTOP_CHECK_MS: u32 = 250;
+
+/// Dispatch this thread's messages until [`quit_thread`] or until input
+/// moves to another desktop this process can open.
+pub(crate) fn run_message_loop() -> LoopEnd {
+    // SAFETY: a thread timer (no window, no callback): it posts WM_TIMER
+    // to this thread's queue and is killed below.
+    let timer = unsafe { SetTimer(null_mut(), 0, DESKTOP_CHECK_MS, None) };
     let mut msg = MSG::default();
-    loop {
+    let end = loop {
         // SAFETY: `msg` is a valid, writable MSG.
         let r = unsafe { GetMessageW(&raw mut msg, null_mut(), 0, 0) };
         if r == 0 || r == -1 {
-            break;
+            break LoopEnd::Quit;
+        }
+        if timer != 0 && msg.message == WM_TIMER && msg.hwnd.is_null() && msg.wParam == timer {
+            if input_desktop_name().is_some_and(|n| Some(n) != thread_desktop_name()) {
+                break LoopEnd::DesktopChanged;
+            }
+            continue;
         }
         // SAFETY: `msg` was filled in by GetMessageW.
         unsafe {
             TranslateMessage(&raw const msg);
             DispatchMessageW(&raw const msg);
         }
+    };
+    if timer != 0 {
+        // SAFETY: the thread timer created above.
+        unsafe { KillTimer(null_mut(), timer) };
+    }
+    end
+}
+
+// Desktops. Input goes to one desktop at a time: the user's ("Default"),
+// or the secure desktop ("Winlogon") of UAC prompts, the logon screen and
+// Ctrl+Alt+Del. SendInput, hooks and windows only work on the desktop of
+// their thread, so threads move to wherever input goes. Only a process
+// running as SYSTEM (started by the service) can open the secure desktop;
+// in a normal process OpenInputDesktop fails there and nothing moves.
+
+/// Rights to inject input, hook it and create windows on a desktop
+/// (what `GENERIC_WRITE` gives, plus reading its name).
+const DESKTOP_RIGHTS: u32 = DESKTOP_CREATEWINDOW
+    | DESKTOP_CREATEMENU
+    | DESKTOP_HOOKCONTROL
+    | DESKTOP_JOURNALRECORD
+    | DESKTOP_JOURNALPLAYBACK
+    | DESKTOP_WRITEOBJECTS
+    | DESKTOP_READOBJECTS
+    | DESKTOP_ENUMERATE;
+
+/// How often an injecting thread checks the input desktop.
+const FOLLOW_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
+
+thread_local! {
+    /// The desktop handle this thread opened and moved to, if any.
+    static OPENED_DESKTOP: Cell<usize> = const { Cell::new(0) };
+    static LAST_FOLLOW: Cell<Option<std::time::Instant>> = const { Cell::new(None) };
+}
+
+fn desktop_name(desk: HDESK) -> Option<String> {
+    let mut buf = [0u16; 256];
+    let mut needed = 0u32;
+    // SAFETY: `buf` is writable for the byte length given; `desk` is a
+    // desktop handle that stays open during the call.
+    let ok = unsafe {
+        GetUserObjectInformationW(
+            desk as HANDLE,
+            UOI_NAME,
+            buf.as_mut_ptr().cast(),
+            size_of_val(&buf) as u32,
+            &raw mut needed,
+        )
+    };
+    if ok == 0 {
+        return None;
+    }
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    Some(String::from_utf16_lossy(&buf[..len]))
+}
+
+fn open_input_desktop() -> Option<HDESK> {
+    // SAFETY: plain values; the handle is closed by the callers.
+    let desk = unsafe { OpenInputDesktop(DF_ALLOWOTHERACCOUNTHOOK, 0, DESKTOP_RIGHTS) };
+    (!desk.is_null()).then_some(desk)
+}
+
+/// The name of the desktop that receives input, if this process may
+/// open it.
+fn input_desktop_name() -> Option<String> {
+    let desk = open_input_desktop()?;
+    let name = desktop_name(desk);
+    // SAFETY: the handle opened above, not assigned to any thread.
+    unsafe { CloseDesktop(desk) };
+    name
+}
+
+fn thread_desktop_name() -> Option<String> {
+    // SAFETY: plain value; the returned handle is not closed (the system
+    // owns it).
+    let desk = unsafe { GetThreadDesktop(GetCurrentThreadId()) };
+    if desk.is_null() {
+        return None;
+    }
+    desktop_name(desk)
+}
+
+/// Move the calling thread to the desktop that receives input, if that
+/// changed and this process may open it. Returns the new desktop's name.
+/// Fails (and returns `None`) while the thread owns windows or hooks.
+pub(crate) fn follow_input_desktop() -> Option<String> {
+    let desk = open_input_desktop()?;
+    let name = desktop_name(desk);
+    if name.is_none() || name == thread_desktop_name() {
+        // SAFETY: the handle opened above, not assigned to any thread.
+        unsafe { CloseDesktop(desk) };
+        return None;
+    }
+    // SAFETY: a desktop handle opened above with the rights threads need.
+    if unsafe { SetThreadDesktop(desk) } == 0 {
+        log::debug!(
+            "cannot move to the {} desktop: {}",
+            name.as_deref().unwrap_or("?"),
+            std::io::Error::last_os_error()
+        );
+        // SAFETY: as above; the thread did not take it.
+        unsafe { CloseDesktop(desk) };
+        return None;
+    }
+    let previous = OPENED_DESKTOP.with(|d| d.replace(desk as usize));
+    if previous != 0 {
+        // SAFETY: the handle this thread opened before; no thread uses it
+        // since the switch above.
+        unsafe { CloseDesktop(previous as HDESK) };
+    }
+    log::info!(
+        "input now goes to the {} desktop",
+        name.as_deref().unwrap_or("?")
+    );
+    name
+}
+
+/// [`follow_input_desktop`] at most every [`FOLLOW_INTERVAL`] per thread:
+/// cheap enough to run before every injected event.
+fn follow_input_desktop_soon() {
+    let now = std::time::Instant::now();
+    let due = LAST_FOLLOW.with(|last| match last.get() {
+        Some(t) if now.duration_since(t) < FOLLOW_INTERVAL => false,
+        _ => {
+            last.set(Some(now));
+            true
+        }
+    });
+    if due {
+        follow_input_desktop();
+    }
+}
+
+/// Name of the event the service (`deskrust-remote-daemon`) waits on to
+/// send Ctrl+Alt+Del with `SendSAS`. Must match the daemon's constant.
+const SAS_EVENT_NAME: &str = "Global\\DeskRustRemoteSendSAS";
+
+/// Ask the service to send Ctrl+Alt+Del: Windows ignores an injected
+/// Ctrl+Alt+Del, only `SendSAS` from a service works. `false` when the
+/// service is not running (or this process may not signal it).
+pub(crate) fn request_secure_attention() -> bool {
+    let name = wide(SAS_EVENT_NAME);
+    // SAFETY: `name` is NUL-terminated and outlives the call.
+    let event = unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr()) };
+    if event.is_null() {
+        return false;
+    }
+    // SAFETY: the event handle opened above, closed right after.
+    unsafe {
+        let ok = SetEvent(event) != 0;
+        CloseHandle(event);
+        ok
     }
 }
 

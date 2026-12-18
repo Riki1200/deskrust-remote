@@ -38,7 +38,7 @@ jobs:
 
       - name: Build
         shell: bash
-        run: cargo build --release --locked --target ${{ matrix.target }} -p deskrust-core -p deskrust-gui
+        run: cargo build --release --locked --target ${{ matrix.target }} -p deskrust-core -p deskrust-gui -p deskrust-daemon
 
       - name: Name the files
         shell: bash
@@ -75,7 +75,7 @@ jobs:
         run: |
           $out = "target/${{ matrix.target }}/release"
           New-Item -ItemType Directory -Force -Path "pkg/$env:NAME" | Out-Null
-          Copy-Item "$out/deskrust-remote.exe", "$out/deskrust-remote-core.exe", README.md, LICENSE "pkg/$env:NAME/"
+          Copy-Item "$out/deskrust-remote.exe", "$out/deskrust-remote-core.exe", "$out/deskrust-remote-daemon.exe", README.md, LICENSE "pkg/$env:NAME/"
           Compress-Archive -Path "pkg/$env:NAME" -DestinationPath "dist/$env:NAME.zip"
 
       - name: Package (macOS app)

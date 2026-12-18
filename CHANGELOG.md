@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Windows service (`deskrust-remote-daemon.exe`, in the Windows `.zip`): runs
+  the core as SYSTEM in the session at the screen, so the shared keyboard
+  and mouse reach UAC prompts and the logon and lock screens, and
+  Ctrl+Alt+Del works (from a Windows server, press Ctrl+Alt+Pause). Installed from an
+  administrator terminal; it starts only on request unless installed with
+  `--start-at-boot`. Not yet run on Windows.
 - The app no longer starts sharing by itself when it opens. "Start the
   core when the app opens" is now off by default and uses its own setting
   (`gui/startOnOpen`); Deskflow's `gui/startCoreWithGui`, which was on by

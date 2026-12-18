@@ -252,6 +252,42 @@ Check this on each computer.
 - [ ] **U5** Closing and opening the app keeps all the settings.
 - [ ] **U6** Text is sharp on HiDPI / Retina screens.
 - [ ] **U7** The Log page shows what the core does and **Copy** copies it.
+- [ ] **U8** Opening the app does **not** start sharing: it shows "Ready to
+      start" until you press Start (unless "Start the core when the app
+      opens" is on in Settings).
+
+### W — Windows service
+
+Only on the Windows laptop, as a **client** first (pair 1), then as a
+server (pair 2). Set everything up and trust the other computer in the app,
+press **Stop**, then open PowerShell **as administrator** in the unzipped
+folder:
+
+```powershell
+.\deskrust-remote-daemon.exe install
+.\deskrust-remote-daemon.exe status
+```
+
+- [ ] **W1** `install` ends with "The service is installed … and running";
+      `status` says running, "starts on request".
+- [ ] **W2** The other computer controls Windows as before (M1, K1, P1).
+- [ ] **W3** Open something that asks for administrator rights (e.g. right-
+      click PowerShell → Run as administrator): the UAC prompt can be
+      clicked and typed into from the server.
+- [ ] **W4** With the cursor on Windows, press Ctrl+Alt+Del on the server
+      keyboard (on a Windows server, Ctrl+Alt+Pause instead: Windows keeps
+      its own Ctrl+Alt+Del): Windows shows its Ctrl+Alt+Del screen.
+- [ ] **W5** Lock Windows (Win+L) and log in again using the server's
+      keyboard and mouse only.
+- [ ] **W6** Restart Windows: the service does **not** start by itself.
+      `install --start-at-boot` and restart again: now the logon screen can
+      be used from the server before anyone logs in.
+- [ ] **W7** Change a setting in the app, run `sync`: the service uses it.
+- [ ] **W8** `uninstall`: the service is gone (`status`), the app works
+      normally again.
+
+If something fails, add `C:\Program Files\DeskRust Remote\config\daemon.log`
+and `core.log` to the report.
 
 ## 5. Test plan by pair
 
@@ -280,9 +316,13 @@ really compatible.
 These are known to be missing in this version. There is no need to report
 them:
 
-- **Windows:** the mouse and keyboard do not reach UAC prompts, the login
-  screen or the lock screen, and Ctrl+Alt+Del is not sent (this needs a
-  Windows service that does not exist yet).
+- **Windows without the service:** the mouse and keyboard do not reach UAC
+  prompts, the logon or lock screens, and Ctrl+Alt+Del is not sent; that is
+  what the service is for (checklist W).
+- **Windows service:** the app does not show the service's status or log
+  (read `config\core.log`), new computers cannot be trusted while it runs
+  (trust them in the app, then `sync`), and Remote Desktop sessions are not
+  followed.
 - **Mac as server:**
   - it does not tell the clients when its screensaver starts (L2);
   - it does not send its keyboard layouts (L1);

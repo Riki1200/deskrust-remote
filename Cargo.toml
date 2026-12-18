@@ -15,7 +15,8 @@ license = "GPL-2.0-only"
 
 [workspace.lints.rust]
 # deny, not forbid: the Windows and macOS system calls
-# (crates/deskrust-platform/src/{mswin,macos}/sys.rs) are the allowed exceptions.
+# (crates/deskrust-platform/src/{mswin,macos}/sys.rs and
+# crates/deskrust-daemon/src/windows/sys.rs) are the allowed exceptions.
 unsafe_code = "deny"
 missing_debug_implementations = "warn"
 unreachable_pub = "warn"

@@ -1046,6 +1046,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "deskrust-daemon"
+version = "0.1.0"
+dependencies = [
+ "deskrust-config",
+ "log",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "deskrust-gui"
 version = "0.1.0"
 dependencies = [
