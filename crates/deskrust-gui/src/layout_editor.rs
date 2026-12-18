@@ -12,9 +12,51 @@ use deskrust_protocol::options::corner;
 use eframe::egui;
 use std::collections::BTreeMap;
 
-/// Largest cell; cells shrink to fit the window.
-const CELL: egui::Vec2 = egui::vec2(116.0, 64.0);
-const GAP: f32 = 6.0;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CellState {
+    Empty,
+    Server,
+    Online,
+    Offline,
+}
+
+/// A rectangle filled with a vertical gradient.
+fn gradient(painter: &egui::Painter, rect: egui::Rect, top: egui::Color32, bottom: egui::Color32) {
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(rect.left_top(), top);
+    mesh.colored_vertex(rect.right_top(), top);
+    mesh.colored_vertex(rect.right_bottom(), bottom);
+    mesh.colored_vertex(rect.left_bottom(), bottom);
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(0, 2, 3);
+    painter.add(egui::Shape::mesh(mesh));
+}
+
+/// The outline of an empty place: a dashed rectangle.
+fn dashed_rect(painter: &egui::Painter, rect: egui::Rect, color: egui::Color32) {
+    let stroke = egui::Stroke::new(1.2_f32, color);
+    let corners = [
+        rect.left_top(),
+        rect.right_top(),
+        rect.right_bottom(),
+        rect.left_bottom(),
+        rect.left_top(),
+    ];
+    for w in corners.windows(2) {
+        painter.extend(egui::Shape::dashed_line(&[w[0], w[1]], stroke, 6.0, 5.0));
+    }
+}
+
+/// `name` cut to `max` characters with an ellipsis.
+fn elide(name: &str, max: usize) -> String {
+    if name.chars().count() <= max {
+        name.to_owned()
+    } else {
+        let mut s: String = name.chars().take(max.saturating_sub(1)).collect();
+        s.push('…');
+        s
+    }
+}
 
 /// What the editor saves.
 #[derive(Debug, Clone)]
@@ -379,101 +421,216 @@ impl LayoutEditor {
 
     fn grid(&mut self, ui: &mut egui::Ui, connected: &[String]) {
         let p = theme::pal(ui);
+        let dark = ui.visuals().dark_mode;
+        let (cols, rows) = (self.layout.columns(), self.layout.rows());
+        let gap = 22.0;
+        let pad = 18.0;
+        let avail = ui.available_width();
+        let cell_w =
+            ((avail - 2.0 * pad - gap * (cols as f32 - 1.0)) / cols as f32).clamp(58.0, 150.0);
+        let cell_h = cell_w * 0.86;
+        let scale = cell_w / 150.0;
+        let grid_w = cols as f32 * cell_w + (cols as f32 - 1.0) * gap;
+        let desk_h = 2.0 * pad + rows as f32 * cell_h + (rows as f32 - 1.0) * gap;
+        let (desk, _) = ui.allocate_exact_size(egui::vec2(avail, desk_h), egui::Sense::hover());
+        let painter = ui.painter_at(desk);
+
+        // The desk: a soft surface with a dot pattern.
+        painter.rect_filled(desk, egui::CornerRadius::same(18), p.field);
+        let dot = p.border.gamma_multiply(if dark { 0.9 } else { 1.2 });
+        let mut y = desk.top() + 12.0;
+        while y < desk.bottom() - 6.0 {
+            let mut x = desk.left() + 12.0;
+            while x < desk.right() - 6.0 {
+                painter.circle_filled(egui::pos2(x, y), 1.0, dot);
+                x += 18.0;
+            }
+            y += 18.0;
+        }
+
+        let origin = egui::pos2(desk.left() + (avail - grid_w) / 2.0, desk.top() + pad);
+        let cell_rect = |c: usize, r: usize| {
+            egui::Rect::from_min_size(
+                origin + egui::vec2(c as f32 * (cell_w + gap), r as f32 * (cell_h + gap)),
+                egui::vec2(cell_w, cell_h),
+            )
+        };
+        let screen_of = |rect: egui::Rect| {
+            egui::Rect::from_min_max(
+                rect.min + egui::vec2(6.0 * scale, 4.0),
+                egui::pos2(rect.max.x - 6.0 * scale, rect.min.y + rect.height() * 0.56),
+            )
+        };
+        let state = |name: &str| -> CellState {
+            if name.is_empty() {
+                CellState::Empty
+            } else if name.eq_ignore_ascii_case(&self.server_name) {
+                CellState::Server
+            } else if connected.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+                CellState::Online
+            } else {
+                CellState::Offline
+            }
+        };
+
+        // Links between neighbours, under the monitors.
+        for r in 0..rows {
+            for c in 0..cols {
+                let a = self.layout.get(c, r);
+                if a.is_empty() {
+                    continue;
+                }
+                for (dc, dr) in [(1, 0), (0, 1)] {
+                    let (nc, nr) = (c + dc, r + dr);
+                    if nc >= cols || nr >= rows || self.layout.get(nc, nr).is_empty() {
+                        continue;
+                    }
+                    let b = self.layout.get(nc, nr);
+                    let live = [state(a), state(b)]
+                        .iter()
+                        .all(|s| matches!(s, CellState::Server | CellState::Online));
+                    let color = if live {
+                        p.accent
+                    } else {
+                        p.dim.gamma_multiply(0.6)
+                    };
+                    let (sa, sb) = (screen_of(cell_rect(c, r)), screen_of(cell_rect(nc, nr)));
+                    let (from, to) = if dc == 1 {
+                        (sa.right_center(), sb.left_center())
+                    } else {
+                        (
+                            egui::pos2(sa.center().x, cell_rect(c, r).bottom() - 2.0),
+                            sb.center_top(),
+                        )
+                    };
+                    if live {
+                        painter.line_segment(
+                            [from, to],
+                            egui::Stroke::new(7.0_f32, p.accent.gamma_multiply(0.18)),
+                        );
+                    }
+                    painter.line_segment([from, to], egui::Stroke::new(2.5_f32, color));
+                    painter.circle_filled(from, 3.5, color);
+                    painter.circle_filled(to, 3.5, color);
+                }
+            }
+        }
+
+        let dragging = egui::DragAndDrop::has_payload_of_type::<(usize, usize)>(ui.ctx());
         let mut clicked = None;
         let mut dropped = None;
-        let cols = self.layout.columns().max(1) as f32;
-        let width = ((ui.available_width() - GAP * (cols - 1.0)) / cols).clamp(48.0, CELL.x);
-        let cell = egui::vec2(width, CELL.y * (width / CELL.x).max(0.75));
-        let scale = (width / CELL.x).max(0.7);
-        egui::Grid::new("layout-grid")
-            .spacing(egui::vec2(GAP, GAP))
-            .show(ui, |ui| {
-                for r in 0..self.layout.rows() {
-                    for c in 0..self.layout.columns() {
-                        let name = self.layout.get(c, r).to_owned();
-                        let (rect, resp) =
-                            ui.allocate_exact_size(cell, egui::Sense::click_and_drag());
-                        let selected = self.selected == Some((c, r));
-                        let is_server =
-                            !name.is_empty() && name.eq_ignore_ascii_case(&self.server_name);
-                        let online = !name.is_empty()
-                            && connected.iter().any(|n| n.eq_ignore_ascii_case(&name));
-                        let radius = egui::CornerRadius::same(12);
-                        let (fill, stroke) = if name.is_empty() {
-                            let s = if resp.hovered() {
-                                egui::Stroke::new(1.0_f32, p.accent.gamma_multiply(0.5))
-                            } else {
-                                egui::Stroke::new(1.0_f32, p.border.gamma_multiply(0.7))
-                            };
-                            (p.field, s)
-                        } else if is_server {
-                            (
-                                p.accent.gamma_multiply(0.18),
-                                egui::Stroke::new(1.5_f32, p.accent),
-                            )
-                        } else {
-                            (p.raised, egui::Stroke::new(1.0_f32, p.border))
-                        };
-                        let stroke = if selected {
-                            egui::Stroke::new(2.5_f32, p.accent)
-                        } else {
-                            stroke
-                        };
-                        ui.painter()
-                            .rect(rect, radius, fill, stroke, egui::StrokeKind::Inside);
-                        if !name.is_empty() {
-                            let icon = if is_server { "🖥" } else { "💻" };
-                            let icon_color = if is_server { p.accent } else { p.dim };
-                            ui.painter().text(
-                                rect.center() - egui::vec2(0.0, 11.0 * scale),
-                                egui::Align2::CENTER_CENTER,
-                                icon,
-                                egui::FontId::proportional(20.0 * scale),
-                                icon_color,
+        for r in 0..rows {
+            for c in 0..cols {
+                let name = self.layout.get(c, r).to_owned();
+                let rect = cell_rect(c, r);
+                let resp = ui.interact(
+                    rect,
+                    ui.id().with(("screen-cell", c, r)),
+                    egui::Sense::click_and_drag(),
+                );
+                let selected = self.selected == Some((c, r));
+                let st = state(&name);
+                if st == CellState::Empty {
+                    let target = dragging && resp.contains_pointer();
+                    let color = if target || resp.hovered() {
+                        p.accent
+                    } else {
+                        p.border
+                    };
+                    if target {
+                        painter.rect_filled(
+                            rect.shrink(4.0),
+                            egui::CornerRadius::same(12),
+                            p.accent.gamma_multiply(0.12),
+                        );
+                    }
+                    dashed_rect(&painter, rect.shrink(4.0), color);
+                    if resp.hovered() && !dragging {
+                        painter.text(
+                            rect.center(),
+                            egui::Align2::CENTER_CENTER,
+                            "+",
+                            egui::FontId::proportional(22.0 * scale.max(0.7)),
+                            p.accent,
+                        );
+                    }
+                } else {
+                    self.paint_monitor(
+                        &painter,
+                        rect,
+                        &name,
+                        st,
+                        selected,
+                        resp.hovered(),
+                        scale,
+                        &p,
+                        dark,
+                    );
+                    if resp.drag_started() {
+                        resp.dnd_set_drag_payload((c, r));
+                    }
+                    if resp.hovered() && !dragging {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                    }
+                    if resp.dragged() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                        if let Some(pos) = ui.ctx().pointer_interact_pos() {
+                            let ghost = ui.ctx().layer_painter(egui::LayerId::new(
+                                egui::Order::Tooltip,
+                                egui::Id::new("screen-drag"),
+                            ));
+                            let g = egui::Rect::from_center_size(pos, egui::vec2(110.0, 36.0));
+                            ghost.rect(
+                                g,
+                                egui::CornerRadius::same(10),
+                                p.accent,
+                                egui::Stroke::NONE,
+                                egui::StrokeKind::Inside,
                             );
-                            ui.painter().text(
-                                rect.center() + egui::vec2(0.0, 13.0 * scale),
+                            ghost.text(
+                                g.center(),
                                 egui::Align2::CENTER_CENTER,
                                 &name,
-                                egui::FontId::new(13.5 * scale, theme::strong_family()),
-                                p.text,
-                            );
-                            if online || is_server {
-                                let color = if online { p.success } else { p.accent };
-                                ui.painter().circle_filled(
-                                    rect.right_top() + egui::vec2(-10.0, 10.0),
-                                    4.0,
-                                    color,
-                                );
-                            }
-                            if resp.drag_started() {
-                                resp.dnd_set_drag_payload((c, r));
-                            }
-                            if resp.hovered() {
-                                ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
-                            }
-                        } else if resp.hovered() {
-                            ui.painter().text(
-                                rect.center(),
-                                egui::Align2::CENTER_CENTER,
-                                "+",
-                                egui::FontId::proportional(18.0 * scale),
-                                p.dim,
+                                egui::FontId::new(13.5, theme::strong_family()),
+                                p.on_accent,
                             );
                         }
-                        if let Some(from) = resp.dnd_release_payload::<(usize, usize)>() {
-                            dropped = Some((*from, (c, r)));
-                        }
-                        if resp.clicked() {
-                            clicked = Some((c, r));
-                        }
-                        resp.widget_info(|| {
-                            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &name)
-                        });
                     }
-                    ui.end_row();
                 }
-            });
+                if let Some(from) = resp.dnd_release_payload::<(usize, usize)>() {
+                    dropped = Some((*from, (c, r)));
+                }
+                if resp.clicked() {
+                    clicked = Some((c, r));
+                }
+                resp.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &name)
+                });
+            }
+        }
+
+        // Legend.
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            for (color, label) in [
+                (p.accent, tr("This computer")),
+                (p.success, tr("Connected")),
+                (p.dim, tr("Not connected")),
+            ] {
+                theme::dot(ui, color, 4.5);
+                ui.label(egui::RichText::new(label).size(12.5).color(p.dim));
+                ui.add_space(8.0);
+            }
+            ui.label(
+                egui::RichText::new(format!(
+                    "—  {}",
+                    tr("Lines show where the cursor goes from one computer to the next")
+                ))
+                .size(12.5)
+                .color(p.dim),
+            );
+        });
+
         if let Some((from, to)) = dropped {
             self.commit_selected();
             self.layout.swap(from, to);
@@ -481,6 +638,150 @@ impl LayoutEditor {
             self.load_selected();
         } else if let Some(cell) = clicked {
             self.select(cell);
+        }
+    }
+
+    /// A computer drawn as a monitor: bezel, lit display, stand, name.
+    #[allow(clippy::too_many_arguments)]
+    fn paint_monitor(
+        &self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        name: &str,
+        st: CellState,
+        selected: bool,
+        hovered: bool,
+        scale: f32,
+        p: &theme::Palette,
+        dark: bool,
+    ) {
+        let (top, bottom, label) = match st {
+            CellState::Server => (p.accent_hover, p.accent, tr("this computer")),
+            CellState::Online => (
+                egui::Color32::from_rgb(45, 212, 191),
+                egui::Color32::from_rgb(16, 150, 120),
+                tr("Connected"),
+            ),
+            _ => (
+                if dark {
+                    egui::Color32::from_rgb(71, 85, 105)
+                } else {
+                    egui::Color32::from_rgb(148, 163, 184)
+                },
+                if dark {
+                    egui::Color32::from_rgb(45, 55, 72)
+                } else {
+                    egui::Color32::from_rgb(100, 116, 139)
+                },
+                tr("Not connected"),
+            ),
+        };
+        let lift = if hovered { -2.0 } else { 0.0 };
+        let rect = rect.translate(egui::vec2(0.0, lift));
+        if selected || hovered {
+            let ring = if selected {
+                p.accent
+            } else {
+                p.accent.gamma_multiply(0.5)
+            };
+            painter.rect_stroke(
+                rect.expand(3.0),
+                egui::CornerRadius::same(14),
+                egui::Stroke::new(if selected { 2.0_f32 } else { 1.0 }, ring),
+                egui::StrokeKind::Outside,
+            );
+            if selected {
+                painter.rect_stroke(
+                    rect.expand(6.0),
+                    egui::CornerRadius::same(16),
+                    egui::Stroke::new(4.0_f32, p.accent.gamma_multiply(0.15)),
+                    egui::StrokeKind::Outside,
+                );
+            }
+        }
+        let screen = egui::Rect::from_min_max(
+            rect.min + egui::vec2(6.0 * scale, 4.0),
+            egui::pos2(rect.max.x - 6.0 * scale, rect.min.y + rect.height() * 0.56),
+        );
+        // shadow, bezel, display
+        painter.rect_filled(
+            screen.translate(egui::vec2(0.0, 4.0)),
+            egui::CornerRadius::same(10),
+            egui::Color32::from_black_alpha(if dark { 90 } else { 30 }),
+        );
+        let bezel = if dark {
+            egui::Color32::from_rgb(30, 35, 46)
+        } else {
+            egui::Color32::from_rgb(226, 231, 240)
+        };
+        painter.rect(
+            screen,
+            egui::CornerRadius::same(10),
+            bezel,
+            egui::Stroke::new(1.0_f32, p.border),
+            egui::StrokeKind::Inside,
+        );
+        let display = screen.shrink(5.0 * scale.max(0.6));
+        gradient(painter, display, top, bottom);
+        // a soft highlight across the top of the display
+        gradient(
+            painter,
+            egui::Rect::from_min_max(display.min, egui::pos2(display.max.x, display.center().y)),
+            egui::Color32::from_white_alpha(28),
+            egui::Color32::from_white_alpha(0),
+        );
+        let initial: String = name
+            .chars()
+            .next()
+            .map(|c| c.to_uppercase().collect())
+            .unwrap_or_default();
+        painter.text(
+            display.center(),
+            egui::Align2::CENTER_CENTER,
+            initial,
+            egui::FontId::new(28.0 * scale.max(0.6), theme::strong_family()),
+            egui::Color32::WHITE,
+        );
+        // status light
+        let light = display.right_top() + egui::vec2(-8.0, 8.0);
+        let (lc, halo) = match st {
+            CellState::Online => (egui::Color32::WHITE, p.success),
+            CellState::Server => (egui::Color32::WHITE, egui::Color32::WHITE),
+            _ => (
+                egui::Color32::from_white_alpha(90),
+                egui::Color32::from_white_alpha(90),
+            ),
+        };
+        painter.circle_filled(light, 6.5, halo.gamma_multiply(0.45));
+        painter.circle_filled(light, 3.0, lc);
+        // stand
+        let neck = egui::Rect::from_center_size(
+            egui::pos2(screen.center().x, screen.bottom() + 5.0 * scale.max(0.6)),
+            egui::vec2(10.0 * scale.max(0.6), 10.0 * scale.max(0.6)),
+        );
+        painter.rect_filled(neck, egui::CornerRadius::ZERO, bezel);
+        let base = egui::Rect::from_center_size(
+            egui::pos2(screen.center().x, neck.bottom() + 2.0),
+            egui::vec2(screen.width() * 0.38, 4.0),
+        );
+        painter.rect_filled(base, egui::CornerRadius::same(2), bezel);
+        // name and state
+        let text_top = base.bottom() + 6.0 * scale.max(0.6);
+        painter.text(
+            egui::pos2(rect.center().x, text_top),
+            egui::Align2::CENTER_TOP,
+            elide(name, 18),
+            egui::FontId::new(13.5 * scale.max(0.75), theme::strong_family()),
+            p.text,
+        );
+        if scale > 0.62 {
+            painter.text(
+                egui::pos2(rect.center().x, text_top + 17.0 * scale.max(0.75)),
+                egui::Align2::CENTER_TOP,
+                label,
+                egui::FontId::proportional(11.5 * scale.max(0.8)),
+                p.dim,
+            );
         }
     }
 

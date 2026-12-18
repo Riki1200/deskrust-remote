@@ -1284,11 +1284,11 @@ impl App {
                                 ui.vertical(|ui| {
                                     ui.spacing_mut().item_spacing.y = 0.0;
                                     ui.label(
-                                        egui::RichText::new("deskrust")
+                                        egui::RichText::new("DeskRust")
                                             .family(theme::strong_family())
                                             .size(17.0),
                                     );
-                                    ui.label(egui::RichText::new("remote").size(12.5).color(p.dim));
+                                    ui.label(egui::RichText::new("Remote").size(12.5).color(p.dim));
                                 });
                             });
                         } else {
@@ -1340,7 +1340,7 @@ impl App {
                             |ui| {
                                 self.logo(ui, 28.0);
                                 ui.label(
-                                    egui::RichText::new("deskrust-remote")
+                                    egui::RichText::new(deskrust_config::settings::DISPLAY_NAME)
                                         .family(theme::strong_family())
                                         .size(15.5),
                                 );

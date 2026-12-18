@@ -16,7 +16,7 @@ mod tray;
 mod trust;
 
 use deskrust_config::settings::{
-    APP_NAME, Environment, Os, import_deskflow_settings, locate_settings_file,
+    APP_NAME, DISPLAY_NAME, Environment, Os, import_deskflow_settings, locate_settings_file,
 };
 use eframe::egui;
 use std::path::PathBuf;
@@ -130,7 +130,7 @@ fn main() -> std::process::ExitCode {
     };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title(APP_NAME)
+            .with_title(DISPLAY_NAME)
             .with_app_id(APP_NAME)
             .with_inner_size(size)
             .with_min_inner_size([360.0, 480.0])
@@ -138,7 +138,7 @@ fn main() -> std::process::ExitCode {
         ..Default::default()
     };
     let result = eframe::run_native(
-        APP_NAME,
+        DISPLAY_NAME,
         options,
         Box::new(move |cc| Ok(Box::new(app::App::new(cc, settings_path, imported, opts)))),
     );

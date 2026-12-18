@@ -1,10 +1,10 @@
-# deskrust-remote
+# DeskRust Remote
 
 **Share one keyboard and mouse between several computers, written in Rust.**
 
 Move the pointer off the edge of one screen and it appears on the next
 computer; type, scroll and copy-paste there as if it were the same machine.
-deskrust-remote is a Rust rewrite inspired by and derived from
+DeskRust Remote is a Rust rewrite inspired by and derived from
 [Deskflow](https://github.com/deskflow/deskflow), and it speaks the same
 network protocol, so it works with Deskflow, Barrier, Input Leap and
 Synergy 1 computers on your local network. There is no cloud service and no
@@ -134,8 +134,10 @@ interface is missing from any language.
 | `deskrust-core` | `deskrust-remote-core`, the background process |
 | `deskrust-gui` | `deskrust-remote`, the window |
 
-[`docs/PORTING.md`](docs/PORTING.md) has the details of the port, including
-the bugs found in the C++ code along the way.
+[`docs/UI.md`](docs/UI.md) describes the interface: pages, adaptive
+layout, design tokens and components. [`docs/PORTING.md`](docs/PORTING.md)
+has the details of the port, including the bugs found in the C++ code along
+the way.
 
 ```sh
 cargo test --workspace
@@ -154,13 +156,13 @@ cargo clippy --workspace --all-targets
 
 ## License and credits
 
-deskrust-remote is free software under the **GNU General Public License,
+DeskRust Remote is free software under the **GNU General Public License,
 version 2 only** ([`LICENSE`](LICENSE)), the license of the project it
 derives from.
 
 It is a rewrite of [Deskflow](https://github.com/deskflow/deskflow), which
 itself continues Synergy by Symless and Chris Schoeneman, and follows its
-behaviour, protocol and settings closely. deskrust-remote is an independent
+behaviour, protocol and settings closely. DeskRust Remote is an independent
 project and is not affiliated with or endorsed by Deskflow or Symless.
 
 The interface uses the [Inter](https://rsms.me/inter/) font by Rasmus

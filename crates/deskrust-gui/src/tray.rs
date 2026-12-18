@@ -56,7 +56,7 @@ mod imp {
     use super::{Action, icon_rgba};
     use crate::core::Waker;
     use crate::i18n::tr;
-    use deskrust_config::settings::APP_NAME;
+    use deskrust_config::settings::{APP_NAME, DISPLAY_NAME};
     use ksni::TrayMethods as _;
     use ksni::menu::{MenuItem, StandardItem};
     use std::sync::mpsc::Sender;
@@ -99,7 +99,7 @@ mod imp {
         }
 
         fn title(&self) -> String {
-            APP_NAME.into()
+            DISPLAY_NAME.into()
         }
 
         fn icon_name(&self) -> String {
@@ -127,7 +127,7 @@ mod imp {
 
         fn tool_tip(&self) -> ksni::ToolTip {
             ksni::ToolTip {
-                title: APP_NAME.into(),
+                title: DISPLAY_NAME.into(),
                 description: self.status.clone(),
                 ..Default::default()
             }
@@ -205,7 +205,7 @@ mod imp {
     use super::{Action, icon_rgba};
     use crate::core::Waker;
     use crate::i18n::tr;
-    use deskrust_config::settings::APP_NAME;
+    use deskrust_config::settings::{APP_NAME, DISPLAY_NAME};
     use std::sync::mpsc::Sender;
     use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
     use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
@@ -270,7 +270,7 @@ mod imp {
             let icon = tray_icon::Icon::from_rgba(icon_rgba(32), 32, 32).ok()?;
             let icon = TrayIconBuilder::new()
                 .with_menu(Box::new(menu))
-                .with_tooltip(APP_NAME)
+                .with_tooltip(DISPLAY_NAME)
                 .with_icon(icon)
                 .build()
                 .map_err(|e| log::warn!("no tray icon: {e}"))
@@ -281,7 +281,9 @@ mod imp {
         pub(crate) fn update(&self, running: bool, status: String) {
             self.start.set_enabled(!running);
             self.stop.set_enabled(running);
-            let _ = self.icon.set_tooltip(Some(format!("{APP_NAME}: {status}")));
+            let _ = self
+                .icon
+                .set_tooltip(Some(format!("{DISPLAY_NAME}: {status}")));
         }
     }
 }

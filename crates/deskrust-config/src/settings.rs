@@ -18,6 +18,9 @@ pub const APP_NAME: &str = "deskrust-remote";
 /// `tls/deskrust-remote.pem`).
 pub const APP_ID: &str = "deskrust-remote";
 
+/// The name people see: window title, tray, documentation.
+pub const DISPLAY_NAME: &str = "DeskRust Remote";
+
 /// Deskflow's names (C++ `kAppName` and `kAppId`), to import its settings.
 pub const DESKFLOW_APP_NAME: &str = "Deskflow";
 pub const DESKFLOW_APP_ID: &str = "deskflow";

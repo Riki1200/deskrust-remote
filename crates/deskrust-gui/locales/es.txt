@@ -420,3 +420,10 @@
 
 > Bottom right
 < Abajo a la derecha
+
+> Not connected
+< No conectado
+
+> Lines show where the cursor goes from one computer to the next
+< Las líneas muestran por dónde pasa el cursor de un equipo al siguiente
+
