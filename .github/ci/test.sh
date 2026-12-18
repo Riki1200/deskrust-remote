@@ -6,11 +6,13 @@
 set -u
 log="$(mktemp)"
 limit="${TEST_TIMEOUT:-1500}"
-runner=()
+# No `timeout` on macOS; and its bash 3.2 rejects empty arrays under
+# `set -u`, so no array of optional words here.
 if command -v timeout >/dev/null 2>&1; then
-  runner=(timeout "$limit")
+  timeout "$limit" cargo test --workspace --locked --no-fail-fast "$@" 2>&1 | tee "$log"
+else
+  cargo test --workspace --locked --no-fail-fast "$@" 2>&1 | tee "$log"
 fi
-"${runner[@]}" cargo test --workspace --locked --no-fail-fast "$@" 2>&1 | tee "$log"
 status=${PIPESTATUS[0]}
 if [ "$status" -ne 0 ]; then
   awk '
