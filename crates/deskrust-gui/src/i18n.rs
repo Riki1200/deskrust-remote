@@ -92,9 +92,10 @@ mod tests {
                     match c {
                         '"' => break,
                         '\\' => match chars.next() {
-                            // A line continuation: the next line's
+                            // A line continuation (LF, or CRLF in a
+                            // Windows checkout): the next line's
                             // indentation is not part of the string.
-                            Some('\n') => {
+                            Some('\n' | '\r') => {
                                 while chars.clone().next().is_some_and(char::is_whitespace) {
                                     chars.next();
                                 }
