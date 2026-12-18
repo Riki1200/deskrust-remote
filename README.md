@@ -157,7 +157,8 @@ interface is missing from any language.
 [`docs/UI.md`](docs/UI.md) describes the interface: pages, adaptive
 layout, design tokens and components. [`docs/PORTING.md`](docs/PORTING.md)
 has the details of the port, including the bugs found in the C++ code along
-the way.
+the way. [`docs/TESTING.md`](docs/TESTING.md) is the manual test for a
+release on real computers (Linux, Windows and macOS).
 
 ```sh
 cargo test --workspace

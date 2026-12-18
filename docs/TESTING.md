@@ -1,0 +1,297 @@
+# Testing DeskRust Remote on real computers
+
+The automated tests (CI) check the protocol, TLS, configuration and the
+logic of every backend, but they cannot move a real mouse. This guide is the
+manual test for a release: two or three computers on the same network, one
+sharing its keyboard and mouse with the others.
+
+Copy the checklists into a note for each release and tick them as you go.
+Everything that fails gets a short report (see [Reporting](#reporting-a-problem)).
+
+## Contents
+
+1. [The computers](#1-the-computers)
+2. [Install](#2-install)
+3. [Connect two computers](#3-connect-two-computers)
+4. [Checklists](#4-checklists)
+5. [Test plan by pair](#5-test-plan-by-pair)
+6. [Known limitations](#6-known-limitations-not-bugs)
+7. [Reporting a problem](#reporting-a-problem)
+
+## 1. The computers
+
+| Name in this guide | Computer | Release file |
+|---|---|---|
+| **Fedora** | PC with Fedora (Wayland, x86_64) | `deskrust-remote-<version>-1.x86_64.rpm` |
+| **Windows** | Laptop with Windows 10/11 (x64) | `deskrust-remote-<version>-x86_64-pc-windows-msvc.zip` |
+| **Mac** | MacBook Pro M1 Max (Apple Silicon) | `deskrust-remote-<version>-aarch64-apple-darwin.app.zip` |
+
+All files are on the [releases page](https://github.com/Riki1200/deskrust-remote/releases).
+
+Before starting:
+
+- [ ] All computers are on the same network (same Wi-Fi or cable), not a
+      guest network that isolates devices.
+- [ ] Each computer has a different name (the "Computer name" field in
+      **Settings**; it starts as the system's host name).
+- [ ] Optional: check the download against `SHA256SUMS.txt`
+      (`sha256sum FILE` on Linux, `shasum -a 256 FILE` on macOS,
+      `Get-FileHash FILE` in Windows PowerShell).
+
+## 2. Install
+
+### Fedora
+
+```sh
+sudo dnf install ./deskrust-remote-<version>-1.x86_64.rpm
+echo $XDG_SESSION_TYPE    # "wayland" or "x11": write it in the reports
+```
+
+Open **DeskRust Remote** from Activities, or run `deskrust-remote` in a
+terminal (the terminal shows extra messages if something fails).
+
+On Wayland the desktop asks for permission the first time:
+
+- as a **client**: a "Remote desktop" / "Allow remote interaction" dialog.
+  Allow it.
+- as a **server**: an "Input capture" dialog. Allow it.
+
+If no dialog appears and the Log page shows a portal error, also write down
+the output of `rpm -q xdg-desktop-portal xdg-desktop-portal-gnome gnome-shell`.
+
+Fedora Workstation's firewall lets other computers reach port 24800 by
+default. If the other computers cannot connect to Fedora, check with
+`sudo firewall-cmd --list-all`.
+
+To uninstall: `sudo dnf remove deskrust-remote`.
+
+### Windows
+
+1. Right-click the `.zip` → **Extract All** (do not run it from inside the zip).
+2. Open `deskrust-remote.exe`. The app is not signed yet, so SmartScreen
+   may say "Windows protected your PC": **More info → Run anyway**.
+3. The first time it runs as a server, Windows Firewall asks for access:
+   allow it on **Private networks**.
+
+`deskrust-remote-core.exe` must stay in the same folder as
+`deskrust-remote.exe`.
+
+### Mac
+
+1. Unzip the `.app.zip` and move **DeskRust Remote.app** to Applications.
+2. The app is not signed yet. The first time, right-click it → **Open** →
+   **Open**. If macOS still refuses, run in Terminal:
+
+   ```sh
+   xattr -dr com.apple.quarantine "/Applications/DeskRust Remote.app"
+   ```
+
+3. In **System Settings → Privacy & Security**, turn on DeskRust Remote in:
+   - **Accessibility** (needed as client and as server);
+   - **Input Monitoring** (needed as server).
+
+   Quit the app and open it again after changing these. If it still says the
+   permission is missing, add `deskrust-remote-core` too: in the permission
+   list press **+**, open the app with right-click → Show Package Contents,
+   and pick `Contents/MacOS/deskrust-remote-core`.
+
+### Where the files are
+
+| | Settings and certificates |
+|---|---|
+| Fedora | `~/.config/deskrust-remote/` |
+| Windows | `%APPDATA%\deskrust-remote\` |
+| Mac | `~/Library/Application Support/deskrust-remote/` |
+
+The `tls/` folder inside holds this computer's certificate and the lists of
+trusted computers (`trusted-servers`, `trusted-clients`). To repeat the
+first-connection test, move those two files somewhere else (do not just
+delete them, you may want them back).
+
+## 3. Connect two computers
+
+The **server** is the computer whose keyboard and mouse you use. The
+**client** is the computer it controls.
+
+On the server:
+
+1. **Home → Mode → Server.**
+2. **Screens:** drag the client's computer into the cell next to the server
+   on the side where it physically sits (left, right, above, below). Use the
+   client's exact computer name. If you skip this, the server asks "…tried to
+   connect, but it is not in the screen layout. Add it?" when the client
+   connects.
+3. **Start.** Home shows "Waiting for clients", the IP address of this
+   computer and its signature (QR code and short code).
+
+On the client:
+
+1. **Home → Mode → Client.**
+2. **Server address:** the IP address shown on the server's Home page.
+3. **Start.**
+
+The first time, both sides ask whether to trust the other:
+
+- the client shows "Trust this server?" with the server's signature;
+- the server shows "Trust this client?" with the client's signature.
+
+Compare the code with the one on the other computer's Home page (or scan
+the QR code with a phone) before pressing **Trust**.
+
+When it works, the client's Home page says **Connected** and "Encrypted
+with TLS 1.3", and the server lists the client under "Computers connected".
+
+## 4. Checklists
+
+Each check has an ID (C1, K3…) to use in reports. "S" is the server, "C" the
+client.
+
+### C — Connection and trust
+
+- [ ] **C1** The client connects and both sides show the trust prompt the
+      first time.
+- [ ] **C2** The signature (short code and QR) shown in the prompt matches
+      the other computer's Home page.
+- [ ] **C3** "Do not trust" on either side: the connection is refused and
+      nothing is saved.
+- [ ] **C4** After "Trust", stopping and starting again connects with **no**
+      prompt.
+- [ ] **C5** Home shows "Encrypted with TLS 1.3" on both sides.
+- [ ] **C6** A client name that is not in the screen layout makes the server
+      ask to add it.
+- [ ] **C7** Server stopped while the client runs: the client shows
+      "Retrying in … seconds" and reconnects alone when the server starts
+      again.
+- [ ] **C8** Client network cut for 30 s (Wi-Fi off), then back: it
+      reconnects and the mouse works again.
+- [ ] **C9** Client computer goes to sleep and wakes up: it reconnects.
+
+### M — Mouse
+
+- [ ] **M1** Moving the cursor past the configured edge of S makes it appear
+      on C, at the same height (or position along the edge).
+- [ ] **M2** Moving back returns to S. The other edges of S do **not** jump.
+- [ ] **M3** While on C, the cursor on S is hidden and does not move or
+      click anything on S.
+- [ ] **M4** Left, right and middle click on C.
+- [ ] **M5** Double and triple click (select a word, select a line).
+- [ ] **M6** Drag and drop on C (move a file, select text by dragging).
+- [ ] **M7** Vertical scroll: the direction is the same as on S.
+- [ ] **M8** Horizontal scroll (touchpad sideways or Shift+wheel): the
+      direction is the same as on S.
+- [ ] **M9** The cursor reaches all four corners of C, and the edges of every
+      monitor if C has several.
+- [ ] **M10** Screens with scaling (Windows at 125 %/150 %, the Mac's Retina
+      screen): the cursor lands where expected, not shifted or doubled.
+- [ ] **M11** Back/forward mouse buttons, if your mouse has them.
+
+### K — Keyboard
+
+Test in a text editor on C, with the keyboard layout you normally use.
+
+- [ ] **K1** Letters, numbers and symbols, including ñ, ç, @, #, € and the
+      symbols that need AltGr or Option.
+- [ ] **K2** Accents with dead keys: á é í ó ú, à, ü, â.
+- [ ] **K3** Shift, Caps Lock on and off.
+- [ ] **K4** Copy/paste/undo/select all shortcuts in an app on C (note which
+      key on S works as Ctrl or ⌘ on C).
+- [ ] **K5** Alt+Tab / ⌘+Tab switches apps **on C**, not on S.
+- [ ] **K6** Arrows, Home/End, Page Up/Down, Insert, Delete, Backspace, Esc,
+      Tab, Enter.
+- [ ] **K7** F1–F12; the numeric keypad with Num Lock on and off.
+- [ ] **K8** Holding a key repeats it on C and stops when released (no key
+      stays stuck).
+- [ ] **K9** Pressing a key while crossing the edge does not leave it stuck
+      on either computer.
+- [ ] **K10** The Super / Windows / ⌘ key.
+
+### P — Clipboard
+
+- [ ] **P1** Copy text on S, paste on C.
+- [ ] **P2** Copy text on C, paste on S.
+- [ ] **P3** Text with accents, ñ and emoji arrives intact.
+- [ ] **P4** Formatted text (copied from a web page) keeps the formatting in
+      an app that accepts it (LibreOffice, Word, Pages).
+- [ ] **P5** An image (a screenshot or an image copied from the browser)
+      copied on S pastes on C, and the other way round.
+- [ ] **P6** A large copy (a long document, a big screenshot) arrives and
+      nothing freezes.
+
+### L — Keyboard layouts and screensaver
+
+- [ ] **L1** With a layout on S that C does not have installed, C's Home
+      shows "Keyboard layouts missing on this computer". With the same
+      layouts, it shows nothing.
+- [ ] **L2** When S's screensaver starts, C's starts too; moving the mouse
+      on S ends both.
+
+### U — The window
+
+Check this on each computer.
+
+- [ ] **U1** The app follows the system's light/dark theme.
+- [ ] **U2** Settings → Language: each language changes the whole window
+      (English, Español, Português, Français, Deutsch).
+- [ ] **U3** Making the window narrow switches to the icon rail and then to
+      the bottom tabs; nothing is cut off or overlaps.
+- [ ] **U4** The tray / menu bar icon opens the window and can quit the app.
+- [ ] **U5** Closing and opening the app keeps all the settings.
+- [ ] **U6** Text is sharp on HiDPI / Retina screens.
+- [ ] **U7** The Log page shows what the core does and **Copy** copies it.
+
+## 5. Test plan by pair
+
+Do the pairs in this order: each one adds one new thing.
+
+| # | Server | Client | Checks | What it proves first |
+|---|---|---|---|---|
+| 1 | Fedora | Windows | C, M, K, P, L, U | Wayland capture; Windows input |
+| 2 | Windows | Fedora | C, M, K, P, L | Windows capture; Wayland input |
+| 3 | Fedora | Mac | C, M, K, P, L, U | macOS input, Accessibility |
+| 4 | Mac | Fedora | C, M, K, P | macOS capture, Input Monitoring |
+| 5 | Windows | Mac | C1, M1–M3, K1, K4, P1, P5 | Windows ↔ macOS without Linux |
+| 6 | Fedora | Windows + Mac | M1, M2, P1 | Three screens: Windows on one side, Mac on the other |
+
+For pair 6, in **Screens** put Windows on one side of Fedora and the Mac on
+the other, and check the cursor crosses Fedora → Windows → back → Mac
+without getting stuck.
+
+Optional, if you have the original Deskflow, Barrier or Input Leap installed
+somewhere: use it as the server with DeskRust Remote as the client (and the
+other way round), and repeat C1, M1, K1 and P1. This checks the protocol is
+really compatible.
+
+## 6. Known limitations (not bugs)
+
+These are known to be missing in this version. There is no need to report
+them:
+
+- **Windows:** the mouse and keyboard do not reach UAC prompts, the login
+  screen or the lock screen, and Ctrl+Alt+Del is not sent (this needs a
+  Windows service that does not exist yet).
+- **Mac as server:**
+  - it does not tell the clients when its screensaver starts (L2);
+  - it does not send its keyboard layouts (L1);
+  - dead keys typed on the Mac may not arrive as accents on the client.
+- **Mac:** images on the clipboard work as PNG only; an app that copies only
+  TIFF does not send its image.
+- **Not signed:** Windows SmartScreen and macOS Gatekeeper warn the first
+  time (see [Install](#2-install)).
+
+## Reporting a problem
+
+For each failure, write down:
+
+```text
+Version:        0.1.0
+Server:         Fedora 45, Wayland  (OS, version, Wayland/X11)
+Client:         Windows 11 x64
+Check:          K2
+What I did:     typed ´ then a on the Fedora keyboard, in Notepad
+What I expected: á
+What happened:  ´a
+Log:            (Log page → Copy, from both computers)
+```
+
+The Log page contains IP addresses and computer names. Remove them before
+posting the report anywhere public.
