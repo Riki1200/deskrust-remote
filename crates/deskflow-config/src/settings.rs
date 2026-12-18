@@ -335,11 +335,7 @@ pub fn write_value(path: &Path, key: &str, value: &str) -> io::Result<()> {
         return Err(invalid("only plain ASCII keys and values can be written"));
     }
 
-    let lock_path = path.with_extension(match path.extension() {
-        Some(ext) => format!("{}.lock", ext.to_string_lossy()),
-        None => "lock".into(),
-    });
-    let _lock = FileLock::acquire(&lock_path, std::time::Duration::from_secs(2))?;
+    let _lock = FileLock::for_settings(path)?;
 
     let text = match std::fs::read_to_string(path) {
         Ok(t) => t,
@@ -404,9 +400,18 @@ fn set_in_text(text: &str, section: &str, name: &str, value: &str) -> String {
 }
 
 /// A `QLockFile`-compatible lock: the file holds pid, app name, host name.
-struct FileLock(PathBuf);
+pub(crate) struct FileLock(PathBuf);
 
 impl FileLock {
+    /// The lock Qt takes for a settings file: `<file>.lock`, waited for 2 s.
+    pub(crate) fn for_settings(path: &Path) -> io::Result<Self> {
+        let lock_path = path.with_extension(match path.extension() {
+            Some(ext) => format!("{}.lock", ext.to_string_lossy()),
+            None => "lock".into(),
+        });
+        Self::acquire(&lock_path, std::time::Duration::from_secs(2))
+    }
+
     fn acquire(path: &Path, wait: std::time::Duration) -> io::Result<Self> {
         let deadline = std::time::Instant::now() + wait;
         loop {
@@ -553,7 +558,12 @@ impl Settings {
     pub fn client(&self) -> ClientSettings {
         ClientSettings {
             remote_host: self.string_or("client/remoteHost", ""),
-            dynamic_connection_retry: self.bool_or("client/dynamicConnectionRetry", false),
+            // The Qt GUI stores it as `dynamicConnectionInterval`; the
+            // earlier Rust spelling is still read.
+            dynamic_connection_retry: self.bool_or(
+                "client/dynamicConnectionInterval",
+                self.bool_or("client/dynamicConnectionRetry", false),
+            ),
             invert_y_scroll: self.bool_or("client/invertYScroll", false),
             invert_x_scroll: self.bool_or("client/invertXScroll", false),
             y_scroll_scale: self.f64_or("client/yScrollScale", 1.0),
@@ -879,5 +889,18 @@ clipboardSize=5
             locate_settings_file(Os::Windows, &xdg, is_portable),
             portable
         );
+    }
+
+    #[test]
+    fn dynamic_retry_uses_the_qt_key() {
+        let qt = Settings::parse("[client]\ndynamicConnectionInterval=true\n");
+        assert!(qt.client().dynamic_connection_retry);
+        let old = Settings::parse("[client]\ndynamicConnectionRetry=true\n");
+        assert!(old.client().dynamic_connection_retry);
+        let off = Settings::parse(
+            "[client]\ndynamicConnectionInterval=false\ndynamicConnectionRetry=true\n",
+        );
+        assert!(!off.client().dynamic_connection_retry);
+        assert!(!Settings::parse("").client().dynamic_connection_retry);
     }
 }

@@ -1,0 +1,42 @@
+[package]
+name = "deskflow-gui"
+description = "Deskflow GUI: configure the server or client and run the core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "deskflow"
+path = "src/main.rs"
+
+[dependencies]
+deskflow-config = { path = "../deskflow-config" }
+deskflow-ipc = { path = "../deskflow-ipc" }
+deskflow-net = { path = "../deskflow-net" }
+deskflow-protocol = { path = "../deskflow-protocol" }
+# 0.32 is the newest egui whose MSRV (1.85) is below the workspace's 1.87.
+# glow draws with the system OpenGL, loaded at run time; nothing is compiled
+# from C. accesskit gives screen readers the widgets (AT-SPI over D-Bus on
+# Linux, written in Rust).
+eframe = { version = "0.32", default-features = false, features = [
+    "accesskit",
+    "default_fonts",
+    "glow",
+    "wayland",
+    "x11",
+] }
+tokio = { version = "1", features = ["rt", "net", "io-util", "sync", "time", "macros"] }
+log = { version = "0.4", features = ["std"] }
+
+# Tray icon: StatusNotifierItem over D-Bus, in Rust. tray-icon would need
+# GTK (C) on these systems.
+[target.'cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd", target_os = "netbsd", target_os = "dragonfly"))'.dependencies]
+ksni = { version = "0.3", default-features = false, features = ["tokio"] }
+
+# Tray icon through the system APIs (Shell_NotifyIcon, NSStatusItem).
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+tray-icon = { version = "0.20", default-features = false }
+
+[lints]
+workspace = true

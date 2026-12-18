@@ -29,6 +29,12 @@ Linux and the BSDs the protocols are spoken directly in Rust (X11 via
 `x11rb`, libei via `reis`, portals via `zbus`/`ashpd`), with no C library
 involved.
 
+The GUI is the second exception: drawing a window needs the system's
+graphics stack. `eframe` (egui) compiles no C, but at run time it loads the
+system's OpenGL/EGL and, on Linux, `libxkbcommon`, `libwayland-client` or
+`libX11` with `dlopen`, as every toolkit does. The core (`deskflow-core`)
+does not use them.
+
 ## Crates
 
 | Crate | Contents | Status |
@@ -41,6 +47,7 @@ involved.
 | `deskflow-server` | Server: screen switching, jump zones, switch delay and double tap, corners, locking, clipboard ownership, hotkey rules; TLS listener and per-client sessions. | done |
 | `deskflow-platform` | Screen backends (below) and the shared keyboard logic. | X11 and Windows done, Wayland done but not tried live, macOS missing |
 | `deskflow-core` | The `deskflow-core` binary the GUI starts: `server` or `client`, IPC, logging. | done |
+| `deskflow-gui` | The `deskflow` window (egui): mode, computer name, server address, start/stop, status over IPC, log, screen layout editor, settings, trust dialogs, tray icon, English and Spanish. | done; **not yet opened on a real desktop** |
 
 Not started: the GUI (still the Qt one, which drives this core through IPC),
 the Windows daemon/service, and macOS.
@@ -93,6 +100,49 @@ identified by the SHA-256 fingerprint of their certificate, stored as
 - Checked against OpenSSL 3.5 in both directions (TLS 1.2 and 1.3), with RSA
   and ECDSA certificates and mandatory client certificates.
 
+## GUI (`deskflow-gui`)
+
+The `deskflow` binary replaces the Qt GUI. It reads and writes the same
+`Deskflow.conf` (through `deskflow_config::editor`, which escapes keys and
+values as `QSettings` does and keeps lines it does not touch), writes the
+server layout file as the Qt GUI does, and starts `deskflow-core` from its
+own folder (or `PATH`), stopping it with the IPC `stop` command.
+
+- **Main window**: server or client, computer name (renaming it renames the
+  server's cell in the layout), server address, this computer's IP address
+  and certificate fingerprint, start/stop/restart, connection state, TLS
+  version, connected clients, the core's log.
+- **Screens**: the grid stored in `[internalConfig]`; drag to move, add,
+  rename, remove, aliases, modifier remapping, corners, half-duplex fixes,
+  grid size, and the `options` section (hotkeys) as text, checked with the
+  core's own parser before saving. An external layout file can be used
+  instead.
+- **Settings**: language, start the core with the GUI, close to the tray,
+  log level and file, port, interface, TLS, fingerprint checks, protocol,
+  server options, client scrolling, trusted computers (forget), new
+  certificate (the old one is kept as `.pem.old`).
+- **Dialogs**: trust a new server or client (fingerprint and its picture);
+  add a computer that tried to connect but is not in the layout; refusals
+  and missing keyboard layouts.
+- **Tray**: StatusNotifierItem over D-Bus (`ksni`) on Linux and the BSDs,
+  `tray-icon` on Windows and macOS. Closing the window minimises it while a
+  tray icon exists (`gui/closeToTray`); "Quit" in the tray stops the core.
+  On GNOME the tray needs the AppIndicator extension; without a tray, closing
+  quits.
+- **Language**: Spanish when `core/language` starts with `es` or, if it is
+  empty, when the system language does; English otherwise.
+
+Not ported from the Qt GUI: the update check, the Windows daemon mode
+(`core/processMode`), enter/exit commands, and the hotkey editor dialog (the
+hotkeys are edited as text). Hotkeys the Qt GUI keeps in
+`internalConfig/hotkeys` are carried over through the layout file's options
+section, not that list.
+
+Fixed in the Rust port while writing the GUI: the core read the
+"slow down reconnection" setting as `client/dynamicConnectionRetry`, but the
+Qt GUI stores `client/dynamicConnectionInterval`. Both are read now, and the
+Rust GUI writes the Qt key.
+
 ## Build
 
 ```sh
@@ -103,6 +153,7 @@ cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu
 cargo run -p deskflow-config --example check-config  # reads your real config
 cargo run -p deskflow-net --example cert-fingerprint -- PATH/tls/deskflow.pem
 cargo run -p deskflow-core -- client --dry-run       # prints what a server sends
+cargo run -p deskflow-gui                            # the window (builds deskflow-core too with --workspace)
 ```
 
 `deskflow-core server` and `deskflow-core client` read the same
