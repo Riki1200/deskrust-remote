@@ -3,7 +3,9 @@
 use crate::core::{CoreProcess, Event, Mode};
 use crate::i18n::tr;
 use crate::layout_editor::{self, LayoutEditor};
+use crate::qr;
 use crate::settings_page::{self, SettingsPage};
+use crate::theme;
 use crate::tray::{self, Tray};
 use crate::trust::{self, Side};
 use deskrust_config::layout::options_section;
@@ -26,6 +28,7 @@ pub(crate) enum StartPage {
     Main,
     Screens,
     Settings,
+    Log,
 }
 
 /// Command-line options.
@@ -84,13 +87,42 @@ enum Page {
     Main,
     Layout(Box<LayoutEditor>),
     Settings(Box<SettingsPage>),
+    Log,
+}
+
+/// A button pressed on the home page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HomeAction {
+    Start,
+    Stop,
+    Restart,
+}
+
+/// How navigation is shown, by window width.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NavLayout {
+    Sidebar,
+    Rail,
+    Bars,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Nav {
+    Home,
+    Screens,
+    Settings,
+    Log,
 }
 
 #[derive(Debug)]
 struct TrustPrompt {
     fp: Fingerprint,
     side: Side,
+    shown_at: std::time::Instant,
 }
+
+/// How long the trust button stays disabled after the dialog appears.
+const TRUST_ARM_DELAY: std::time::Duration = std::time::Duration::from_millis(1500);
 
 pub(crate) struct App {
     settings_path: PathBuf,
@@ -115,6 +147,7 @@ pub(crate) struct App {
     quitting: bool,
     last_tray_state: Option<(bool, String)>,
     screenshot: Option<Screenshot>,
+    logo: egui::TextureHandle,
 }
 
 impl std::fmt::Debug for App {
@@ -154,6 +187,12 @@ impl App {
         opts: Options,
     ) -> Self {
         let settings = load_settings(&settings_path);
+        theme::install(&cc.egui_ctx);
+        let logo = cc.egui_ctx.load_texture(
+            "logo",
+            egui::ColorImage::from_rgba_unmultiplied([128, 128], &tray::icon_rgba(128)),
+            egui::TextureOptions::LINEAR,
+        );
         let ctx = cc.egui_ctx.clone();
         let wake: crate::core::Waker = Arc::new(move || ctx.request_repaint());
         let (events_tx, events) = channel();
@@ -212,6 +251,7 @@ impl App {
                     + std::time::Duration::from_secs_f32(opts.screenshot_delay),
                 requested: false,
             }),
+            logo,
         };
         if let Some(from) = imported {
             app.push_log(format!(
@@ -233,6 +273,7 @@ impl App {
             StartPage::Settings => {
                 app.page = Page::Settings(Box::new(SettingsPage::new(&app.settings)));
             }
+            StartPage::Log => app.page = Page::Log,
         }
         app
     }
@@ -465,7 +506,11 @@ impl App {
                 let side = self.side();
                 if let Some(fp) = trust::parse_hex(&hex) {
                     if !trust::is_trusted(&self.settings, side, &fp) {
-                        self.trust_prompt = Some(TrustPrompt { fp, side });
+                        self.trust_prompt = Some(TrustPrompt {
+                            fp,
+                            side,
+                            shown_at: std::time::Instant::now(),
+                        });
                     }
                 }
             }
@@ -532,146 +577,346 @@ impl App {
         }
     }
 
+    /// Colour and title of the connection state.
+    fn status_look(&self, p: &theme::Palette) -> (egui::Color32, String) {
+        let s = &self.status;
+        let color = if !s.running {
+            p.dim
+        } else if s.stopping {
+            p.warning
+        } else {
+            match s.state {
+                Some(ConnectionState::Connected) => p.success,
+                Some(ConnectionState::Listening) => p.accent,
+                Some(ConnectionState::Disconnected) if s.retry_in.is_some() => p.warning,
+                Some(ConnectionState::Disconnected) => p.danger,
+                Some(ConnectionState::Connecting) | None => p.warning,
+            }
+        };
+        let title = match s.state {
+            Some(ConnectionState::Disconnected | ConnectionState::Connecting)
+                if s.running && !s.stopping =>
+            {
+                tr("Connecting…").to_owned()
+            }
+            _ if !s.running => tr("Ready to start").to_owned(),
+            _ => {
+                let t = self.status_text();
+                t.split(" · ").next().unwrap_or_default().to_owned()
+            }
+        };
+        (color, title)
+    }
+
+    /// The line under the status title.
+    fn status_detail(&self) -> String {
+        let s = &self.status;
+        let mut parts: Vec<String> = Vec::new();
+        if !s.running {
+            parts.push(match self.mode {
+                Mode::Server => tr("Other computers will use this keyboard and mouse").to_owned(),
+                Mode::Client => {
+                    tr("This computer will follow the server's keyboard and mouse").to_owned()
+                }
+            });
+        } else {
+            match self.mode {
+                Mode::Server => {
+                    let n = s.clients.len();
+                    parts.push(if n == 0 {
+                        tr("No computers connected yet").to_owned()
+                    } else {
+                        format!("{} {n}", tr("Computers connected:"))
+                    });
+                    parts.push(format!("{} {}", tr("port"), self.settings.core().port));
+                }
+                Mode::Client => {
+                    parts.push(format!("{} {}", tr("Server:"), self.remote_host.trim()));
+                    if let (
+                        Some(secs),
+                        Some(ConnectionState::Disconnected | ConnectionState::Connecting),
+                    ) = (s.retry_in, s.state)
+                    {
+                        parts.push(format!("{} {secs} s", tr("Retrying in")));
+                    }
+                }
+            }
+            match &s.tls {
+                Some(v) => parts.push(format!("{} {v}", tr("Encrypted with"))),
+                None if !self.settings.security().tls_enabled => {
+                    parts.push(tr("Not encrypted").to_owned());
+                }
+                None => {}
+            }
+        }
+        parts.join("  ·  ")
+    }
+
+    fn banners(&mut self, ui: &mut egui::Ui) {
+        if let Some(e) = self.error.clone() {
+            if theme::banner(ui, theme::Tone::Error, &e, tr("Dismiss")) {
+                self.error = None;
+            }
+        }
+        if let Some(n) = self.notice.clone() {
+            if theme::banner(ui, theme::Tone::Warning, &n, tr("Dismiss")) {
+                self.notice = None;
+            }
+        }
+    }
+
     fn main_page(&mut self, ui: &mut egui::Ui) {
         let running = self.core.is_running();
-        ui.heading(deskrust_config::settings::APP_NAME);
-        ui.add_space(4.0);
+        let p = theme::pal(ui);
+        self.banners(ui);
 
-        egui::Frame::group(ui.style()).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.strong(tr("This computer"));
-            egui::Grid::new("this-computer")
-                .num_columns(2)
-                .show(ui, |ui| {
-                    ui.label(tr("Computer name"));
+        // Status and the main action.
+        let (color, title) = self.status_look(&p);
+        let detail = self.status_detail();
+        let can_start = !self.status.running;
+        let narrow = theme::is_narrow(ui);
+        let action = theme::card(ui, |ui| {
+            let buttons = |ui: &mut egui::Ui| {
+                if running {
+                    if theme::danger_button(ui, &format!("■  {}", tr("Stop"))).clicked() {
+                        return Some(HomeAction::Stop);
+                    }
+                    if theme::secondary_button(ui, &format!("⟳  {}", tr("Restart"))).clicked() {
+                        return Some(HomeAction::Restart);
+                    }
+                } else if theme::primary_button(ui, &format!("▶  {}", tr("Start")), can_start)
+                    .clicked()
+                {
+                    return Some(HomeAction::Start);
+                }
+                None
+            };
+            if narrow {
+                ui.horizontal(|ui| {
+                    theme::dot(ui, color, 7.0);
+                    ui.label(
+                        egui::RichText::new(&title)
+                            .family(theme::strong_family())
+                            .size(20.0),
+                    );
+                });
+                ui.add(egui::Label::new(egui::RichText::new(&detail).color(p.dim)).wrap());
+                ui.add_space(4.0);
+                return ui.horizontal(buttons).inner;
+            }
+            theme::sides(
+                ui,
+                |ui| {
+                    ui.vertical(|ui| {
+                        ui.horizontal(|ui| {
+                            theme::dot(ui, color, 7.0);
+                            ui.label(
+                                egui::RichText::new(title)
+                                    .family(theme::strong_family())
+                                    .size(22.0),
+                            );
+                        });
+                        ui.add(egui::Label::new(egui::RichText::new(detail).color(p.dim)).wrap());
+                    });
+                },
+                buttons,
+            )
+            .1
+        });
+        match action {
+            Some(HomeAction::Stop) => self.stop(),
+            Some(HomeAction::Restart) => self.restart(),
+            Some(HomeAction::Start) => self.start(),
+            None => {}
+        }
+
+        ui.add_space(8.0);
+        theme::overline(ui, tr("Mode"));
+        let mut chosen = None;
+        let mode_cards = |cols: &mut [egui::Ui]| {
+            let mut chosen = None;
+            if theme::choice_card(
+                &mut cols[0],
+                self.mode == Mode::Server,
+                !running,
+                "🖥",
+                tr("Server"),
+                tr("Share this computer's keyboard and mouse"),
+            )
+            .clicked()
+            {
+                chosen = Some(Mode::Server);
+            }
+            let second = cols.len() - 1;
+            if theme::choice_card(
+                &mut cols[second],
+                self.mode == Mode::Client,
+                !running,
+                "💻",
+                tr("Client"),
+                tr("Use another computer's keyboard and mouse"),
+            )
+            .clicked()
+            {
+                chosen = Some(Mode::Client);
+            }
+            chosen
+        };
+        if theme::is_narrow(ui) {
+            // One column: both cards go into the same ui, one under the other.
+            chosen = mode_cards(std::slice::from_mut(ui));
+        } else {
+            ui.columns(2, |cols| chosen = mode_cards(cols));
+        }
+        if let Some(m) = chosen {
+            self.mode = m;
+        }
+
+        ui.add_space(8.0);
+        match self.mode {
+            Mode::Server => theme::card(ui, |ui| {
+                let open = if theme::is_narrow(ui) {
+                    theme::card_title(
+                        ui,
+                        tr("Connected computers"),
+                        Some(tr("Computers using this keyboard and mouse right now")),
+                    );
+                    theme::secondary_button(ui, &format!("⊞  {}", tr("Configure screens…")))
+                        .clicked()
+                } else {
+                    theme::sides(
+                        ui,
+                        |ui| {
+                            ui.vertical(|ui| {
+                                theme::card_title(
+                                    ui,
+                                    tr("Connected computers"),
+                                    Some(tr("Computers using this keyboard and mouse right now")),
+                                );
+                            });
+                        },
+                        |ui| {
+                            theme::secondary_button(ui, &format!("⊞  {}", tr("Configure screens…")))
+                                .clicked()
+                        },
+                    )
+                    .1
+                };
+                if open {
+                    self.open_layout();
+                }
+                if self.status.clients.is_empty() {
+                    ui.label(egui::RichText::new(tr("No computers connected yet")).color(p.dim));
+                } else {
+                    ui.horizontal_wrapped(|ui| {
+                        for name in &self.status.clients {
+                            theme::chip(ui, "💻", name);
+                        }
+                    });
+                }
+            }),
+            Mode::Client => theme::card(ui, |ui| {
+                theme::card_title(
+                    ui,
+                    tr("Server"),
+                    Some(tr("The computer whose keyboard and mouse you want to use")),
+                );
+                theme::field_row(ui, tr("Server address"), |ui| {
                     ui.add_enabled(
                         !running,
-                        egui::TextEdit::singleline(&mut self.computer_name),
+                        egui::TextEdit::singleline(&mut self.remote_host)
+                            .hint_text(tr("Host name or IP address of the server"))
+                            .desired_width(f32::INFINITY),
                     );
-                    ui.end_row();
-                    if let Some(ip) = self.local_ip {
-                        ui.label(tr("IP address of this computer"));
-                        ui.horizontal(|ui| {
-                            ui.monospace(ip.to_string());
-                            if ui.small_button(tr("Copy")).clicked() {
-                                ui.ctx().copy_text(ip.to_string());
-                            }
-                        });
-                        ui.end_row();
-                    }
                 });
-            if let Ok(fp) = &self.own_fingerprint {
-                ui.add_space(2.0);
-                ui.horizontal(|ui| {
-                    ui.label(tr("Certificate fingerprint"));
-                    if ui.small_button(tr("Copy")).clicked() {
+            }),
+        }
+
+        ui.add_space(8.0);
+        theme::card(ui, |ui| {
+            theme::card_title(ui, tr("This computer"), None);
+            let fp = self.own_fingerprint.as_ref().ok().cloned();
+            let narrow = ui.available_width() < 620.0;
+            let fields = |ui: &mut egui::Ui, app: &mut Self| {
+                theme::field_row(ui, tr("Computer name"), |ui| {
+                    ui.add_enabled(
+                        !running,
+                        egui::TextEdit::singleline(&mut app.computer_name)
+                            .desired_width(f32::INFINITY),
+                    );
+                });
+                if let Some(ip) = app.local_ip {
+                    theme::field_row(ui, tr("IP address of this computer"), |ui| {
+                        ui.label(egui::RichText::new(ip.to_string()).monospace());
+                        if theme::icon_button(ui, "🗐", tr("Copy")).clicked() {
+                            ui.ctx().copy_text(ip.to_string());
+                        }
+                    });
+                }
+            };
+            let signature = |ui: &mut egui::Ui, fp: &deskrust_net::Fingerprint| {
+                ui.vertical_centered(|ui| {
+                    theme::overline(ui, tr("Signature"));
+                    qr::show(ui, fp, 148.0).on_hover_text(tr(
+                        "Other computers show this signature before trusting this one",
+                    ));
+                    ui.label(
+                        egui::RichText::new(qr::short_code(fp))
+                            .monospace()
+                            .size(12.0)
+                            .color(p.dim),
+                    );
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new(format!("🗐  {}", tr("Copy full signature")))
+                                    .size(12.5),
+                            )
+                            .frame(false),
+                        )
+                        .clicked()
+                    {
                         ui.ctx().copy_text(fp.to_hex(true));
                     }
                 });
-                ui.add(
-                    egui::Label::new(egui::RichText::new(fp.to_hex(true)).monospace().small())
-                        .wrap(),
-                );
-            }
-            if let Err(e) = &self.own_fingerprint {
-                if !e.is_empty() {
-                    ui.colored_label(ui.visuals().warn_fg_color, e);
-                }
-            }
-        });
-
-        ui.add_space(6.0);
-        ui.add_enabled_ui(!running, |ui| {
-            ui.radio_value(
-                &mut self.mode,
-                Mode::Server,
-                tr("Share this computer's keyboard and mouse (server)"),
-            );
-            ui.radio_value(
-                &mut self.mode,
-                Mode::Client,
-                tr("Use another computer's keyboard and mouse (client)"),
-            );
-        });
-        ui.add_space(4.0);
-        egui::Frame::group(ui.style()).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            match self.mode {
-                Mode::Server => {
-                    if ui.button(tr("Configure screens…")).clicked() {
-                        self.open_layout();
-                    }
-                    let clients = if self.status.clients.is_empty() {
-                        tr("none").to_owned()
-                    } else {
-                        self.status.clients.join(", ")
-                    };
-                    ui.label(format!("{}: {clients}", tr("Connected computers")));
-                }
-                Mode::Client => {
-                    ui.horizontal(|ui| {
-                        ui.label(tr("Server address"));
-                        ui.add_enabled(
-                            !running,
-                            egui::TextEdit::singleline(&mut self.remote_host)
-                                .hint_text(tr("Host name or IP address of the server")),
+            };
+            match (&fp, narrow) {
+                (Some(fp), false) => {
+                    let side = 200.0;
+                    let left = (ui.available_width() - side - 16.0).max(200.0);
+                    ui.horizontal_top(|ui| {
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(left, 0.0),
+                            egui::Layout::top_down(egui::Align::Min),
+                            |ui| {
+                                ui.set_width(left);
+                                fields(ui, self);
+                            },
+                        );
+                        ui.add_space(16.0);
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(side, 0.0),
+                            egui::Layout::top_down(egui::Align::Center),
+                            |ui| {
+                                ui.set_width(side);
+                                signature(ui, fp);
+                            },
                         );
                     });
                 }
+                (Some(fp), true) => {
+                    fields(ui, self);
+                    ui.add_space(6.0);
+                    signature(ui, fp);
+                }
+                (None, _) => fields(ui, self),
+            }
+            if let Err(e) = &self.own_fingerprint {
+                if !e.is_empty() {
+                    ui.colored_label(p.warning, e);
+                }
             }
         });
-
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            if running {
-                if ui.button(tr("Stop")).clicked() {
-                    self.stop();
-                }
-                if ui.button(tr("Restart")).clicked() {
-                    self.restart();
-                }
-            } else {
-                let can_start = !self.status.running;
-                if ui
-                    .add_enabled(can_start, egui::Button::new(tr("Start")))
-                    .clicked()
-                {
-                    self.start();
-                }
-            }
-            if ui.button(tr("Settings…")).clicked() {
-                self.page = Page::Settings(Box::new(SettingsPage::new(&self.settings)));
-            }
-        });
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            ui.label(self.status_text());
-            if self.status.running {
-                match &self.status.tls {
-                    Some(v) => ui.weak(format!("· {} {v}", tr("Encrypted with"))),
-                    None if !self.settings.security().tls_enabled => {
-                        ui.weak(format!("· {}", tr("Not encrypted")))
-                    }
-                    None => ui.weak(""),
-                };
-            }
-        });
-        if let Some(e) = self.error.clone() {
-            ui.horizontal(|ui| {
-                ui.colored_label(ui.visuals().error_fg_color, e);
-                if ui.small_button(tr("Dismiss")).clicked() {
-                    self.error = None;
-                }
-            });
-        }
-        if let Some(n) = self.notice.clone() {
-            ui.horizontal(|ui| {
-                ui.colored_label(ui.visuals().warn_fg_color, n);
-                if ui.small_button(tr("Dismiss")).clicked() {
-                    self.notice = None;
-                }
-            });
-        }
     }
 
     fn open_layout(&mut self) {
@@ -704,38 +949,81 @@ impl App {
         Ok(())
     }
 
-    fn log_panel(&mut self, ctx: &egui::Context) {
-        egui::TopBottomPanel::bottom("log")
-            .resizable(true)
-            .default_height(180.0)
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    ui.strong(tr("Log"));
-                    if ui.small_button(tr("Clear")).clicked() {
-                        self.log.clear();
-                    }
-                    if ui.small_button(tr("Copy")).clicked() {
-                        let all: Vec<&str> = self.log.iter().map(String::as_str).collect();
-                        ui.ctx().copy_text(all.join("\n"));
+    fn log_page(&mut self, ui: &mut egui::Ui) {
+        let p = theme::pal(ui);
+        theme::card(ui, |ui| {
+            let (_, (clear, copy)) = theme::sides(
+                ui,
+                |ui| {
+                    ui.vertical(|ui| {
+                        theme::card_title(
+                            ui,
+                            tr("Log"),
+                            Some(tr("What the core is doing, newest at the bottom")),
+                        );
+                    });
+                },
+                |ui| {
+                    let clear = theme::secondary_button(ui, tr("Clear")).clicked();
+                    let copy = theme::secondary_button(ui, &format!("🗐  {}", tr("Copy"))).clicked();
+                    (clear, copy)
+                },
+            );
+            if clear {
+                self.log.clear();
+            }
+            if copy {
+                let all: Vec<&str> = self.log.iter().map(String::as_str).collect();
+                ui.ctx().copy_text(all.join("\n"));
+            }
+            egui::Frame::new()
+                .fill(p.field)
+                .corner_radius(egui::CornerRadius::same(12))
+                .inner_margin(egui::Margin::same(12))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    let height = (ui.ctx().screen_rect().height() - 220.0).max(240.0);
+                    egui::ScrollArea::both()
+                        .stick_to_bottom(true)
+                        .auto_shrink([false, false])
+                        .max_height(height)
+                        .show_rows(
+                            ui,
+                            ui.text_style_height(&egui::TextStyle::Monospace),
+                            self.log.len(),
+                            |ui, rows| {
+                                for line in self.log.range(rows) {
+                                    let color = if line.contains("ERROR") {
+                                        p.danger
+                                    } else if line.contains("WARNING") {
+                                        p.warning
+                                    } else {
+                                        p.text
+                                    };
+                                    ui.add(
+                                        egui::Label::new(
+                                            egui::RichText::new(line).monospace().color(color),
+                                        )
+                                        .extend(),
+                                    );
+                                }
+                            },
+                        );
+                    if self.log.is_empty() {
+                        ui.label(egui::RichText::new(tr("Nothing yet")).color(p.dim));
                     }
                 });
-                egui::ScrollArea::both()
-                    .stick_to_bottom(true)
-                    .auto_shrink([false, false])
-                    .show_rows(
-                        ui,
-                        ui.text_style_height(&egui::TextStyle::Monospace),
-                        self.log.len(),
-                        |ui, rows| {
-                            for line in self.log.range(rows) {
-                                ui.add(
-                                    egui::Label::new(egui::RichText::new(line).monospace())
-                                        .extend(),
-                                );
-                            }
-                        },
-                    );
-            });
+        });
+    }
+
+    fn modal_frame(ctx: &egui::Context) -> egui::Frame {
+        let p = theme::palette(ctx.style().visuals.dark_mode);
+        egui::Frame::new()
+            .fill(p.card)
+            .stroke(egui::Stroke::new(1.0_f32, p.border))
+            .corner_radius(egui::CornerRadius::same(18))
+            .inner_margin(egui::Margin::same(24))
+            .shadow(ctx.style().visuals.window_shadow)
     }
 
     fn dialogs(&mut self, ctx: &egui::Context) {
@@ -745,24 +1033,63 @@ impl App {
                 Side::Clients => tr("Trust this client?"),
             };
             let mut answer = None;
-            egui::Modal::new(egui::Id::new("trust")).show(ctx, |ui| {
-                ui.heading(title);
-                ui.label(tr(
-                    "This is the first connection with this computer. Check that the fingerprint below matches the one shown on the other computer, in its main window.",
-                ));
-                ui.add_space(6.0);
-                ui.monospace(prompt.fp.to_hex(true));
-                ui.monospace(prompt.fp.art());
-                ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    if ui.button(tr("Trust")).clicked() {
-                        answer = Some(true);
-                    }
-                    if ui.button(tr("Do not trust")).clicked() {
-                        answer = Some(false);
-                    }
+            egui::Modal::new(egui::Id::new("trust"))
+                .frame(Self::modal_frame(ctx))
+                .show(ctx, |ui| {
+                    let p = theme::pal(ui);
+                    ui.set_max_width(460.0);
+                    ui.label(egui::RichText::new("🔒").size(28.0).color(p.accent));
+                    ui.label(
+                        egui::RichText::new(title)
+                            .family(theme::strong_family())
+                            .size(20.0),
+                    );
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(tr(
+                                "This is the first connection with this computer. Check that this signature matches the one shown on the other computer, on its home page.",
+                            ))
+                            .color(p.dim),
+                        )
+                        .wrap(),
+                    );
+                    ui.add_space(6.0);
+                    ui.vertical_centered(|ui| {
+                        qr::show(ui, &prompt.fp, 176.0);
+                        ui.label(
+                            egui::RichText::new(qr::short_code(&prompt.fp))
+                                .monospace()
+                                .size(14.0),
+                        );
+                    });
+                    egui::CollapsingHeader::new(
+                        egui::RichText::new(tr("Full signature")).size(13.0).color(p.dim),
+                    )
+                    .id_salt("full-signature")
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(prompt.fp.to_hex(true)).monospace().size(11.5),
+                            )
+                            .wrap(),
+                        );
+                    });
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        // Not clickable at once: a click meant for something
+                        // else must not land on it as the dialog appears.
+                        let armed = prompt.shown_at.elapsed() >= TRUST_ARM_DELAY;
+                        if !armed {
+                            ui.ctx().request_repaint_after(TRUST_ARM_DELAY);
+                        }
+                        if theme::primary_button(ui, tr("Trust"), armed).clicked() {
+                            answer = Some(true);
+                        }
+                        if theme::secondary_button(ui, tr("Do not trust")).clicked() {
+                            answer = Some(false);
+                        }
+                    });
                 });
-            });
             if let Some(yes) = answer {
                 if let Some(p) = self.trust_prompt.take() {
                     if yes {
@@ -779,21 +1106,37 @@ impl App {
 
         if let Some(name) = self.unknown_client.clone() {
             let mut answer = None;
-            egui::Modal::new(egui::Id::new("unknown-client")).show(ctx, |ui| {
-                ui.heading(tr("Unknown computer"));
-                ui.label(format!(
-                    "«{name}» {}",
-                    tr("tried to connect, but it is not in the screen layout. Add it?")
-                ));
-                ui.horizontal(|ui| {
-                    if ui.button(tr("Add")).clicked() {
-                        answer = Some(true);
-                    }
-                    if ui.button(tr("Ignore")).clicked() {
-                        answer = Some(false);
-                    }
+            egui::Modal::new(egui::Id::new("unknown-client"))
+                .frame(Self::modal_frame(ctx))
+                .show(ctx, |ui| {
+                    let p = theme::pal(ui);
+                    ui.set_max_width(420.0);
+                    ui.label(egui::RichText::new("💻").size(28.0).color(p.accent));
+                    ui.label(
+                        egui::RichText::new(tr("Unknown computer"))
+                            .family(theme::strong_family())
+                            .size(20.0),
+                    );
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(format!(
+                                "«{name}» {}",
+                                tr("tried to connect, but it is not in the screen layout. Add it?")
+                            ))
+                            .color(p.dim),
+                        )
+                        .wrap(),
+                    );
+                    ui.add_space(8.0);
+                    ui.horizontal(|ui| {
+                        if theme::primary_button(ui, tr("Add"), true).clicked() {
+                            answer = Some(true);
+                        }
+                        if theme::secondary_button(ui, tr("Ignore")).clicked() {
+                            answer = Some(false);
+                        }
+                    });
                 });
-            });
             if let Some(yes) = answer {
                 self.unknown_client = None;
                 if yes {
@@ -869,6 +1212,169 @@ impl App {
     }
 }
 
+impl App {
+    fn nav(&self) -> Nav {
+        match self.page {
+            Page::Main => Nav::Home,
+            Page::Layout(_) => Nav::Screens,
+            Page::Settings(_) => Nav::Settings,
+            Page::Log => Nav::Log,
+        }
+    }
+
+    fn go(&mut self, to: Nav) {
+        if to == self.nav() {
+            return;
+        }
+        self.page = match to {
+            Nav::Home => Page::Main,
+            Nav::Screens => {
+                self.open_layout();
+                return;
+            }
+            Nav::Settings => Page::Settings(Box::new(SettingsPage::new(&self.settings))),
+            Nav::Log => Page::Log,
+        };
+    }
+
+    fn nav_items(&self) -> Vec<(Nav, &'static str, &'static str)> {
+        let mut items = vec![(Nav::Home, "🏠", tr("Home"))];
+        if self.mode == Mode::Server {
+            items.push((Nav::Screens, "⊞", tr("Screens")));
+        }
+        items.push((Nav::Settings, "⚙", tr("Settings")));
+        items.push((Nav::Log, "☰", tr("Log")));
+        items
+    }
+
+    fn logo(&self, ui: &mut egui::Ui, size: f32) {
+        ui.add(
+            egui::Image::new(&self.logo)
+                .fit_to_exact_size(egui::vec2(size, size))
+                .corner_radius(size * 0.28),
+        );
+    }
+
+    /// Full sidebar, icon rail or (narrow window) top and bottom bars.
+    fn navigation(&mut self, ctx: &egui::Context, layout: NavLayout) {
+        let p = theme::palette(ctx.style().visuals.dark_mode);
+        let current = self.nav();
+        let mut go = None;
+        match layout {
+            NavLayout::Sidebar | NavLayout::Rail => {
+                let full = layout == NavLayout::Sidebar;
+                egui::SidePanel::left("nav")
+                    .exact_width(if full { 224.0 } else { 76.0 })
+                    .resizable(false)
+                    .frame(
+                        egui::Frame::new()
+                            .fill(p.sidebar)
+                            .stroke(egui::Stroke::new(1.0_f32, p.border))
+                            .inner_margin(egui::Margin {
+                                left: if full { 14 } else { 10 },
+                                right: if full { 14 } else { 10 },
+                                top: 22,
+                                bottom: 16,
+                            }),
+                    )
+                    .show(ctx, |ui| {
+                        if full {
+                            ui.horizontal(|ui| {
+                                self.logo(ui, 36.0);
+                                ui.vertical(|ui| {
+                                    ui.spacing_mut().item_spacing.y = 0.0;
+                                    ui.label(
+                                        egui::RichText::new("deskrust")
+                                            .family(theme::strong_family())
+                                            .size(17.0),
+                                    );
+                                    ui.label(egui::RichText::new("remote").size(12.5).color(p.dim));
+                                });
+                            });
+                        } else {
+                            ui.vertical_centered(|ui| self.logo(ui, 36.0));
+                        }
+                        ui.add_space(22.0);
+                        ui.spacing_mut().item_spacing.y = 4.0;
+                        for (nav, icon, label) in self.nav_items() {
+                            let r = if full {
+                                theme::nav_item(ui, current == nav, icon, label)
+                            } else {
+                                theme::rail_item(ui, current == nav, icon, label)
+                            };
+                            if r.clicked() {
+                                go = Some(nav);
+                            }
+                        }
+                        ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
+                            let (color, title) = self.status_look(&p);
+                            if full {
+                                ui.label(
+                                    egui::RichText::new(format!("v{}", env!("CARGO_PKG_VERSION")))
+                                        .size(11.5)
+                                        .color(p.dim),
+                                );
+                                theme::pill(ui, color, &title);
+                            } else {
+                                ui.vertical_centered(|ui| {
+                                    theme::dot(ui, color, 6.0);
+                                })
+                                .response
+                                .on_hover_text(title);
+                            }
+                        });
+                    });
+            }
+            NavLayout::Bars => {
+                egui::TopBottomPanel::top("topbar")
+                    .frame(
+                        egui::Frame::new()
+                            .fill(p.sidebar)
+                            .stroke(egui::Stroke::new(1.0_f32, p.border))
+                            .inner_margin(egui::Margin::symmetric(14, 10)),
+                    )
+                    .show(ctx, |ui| {
+                        let (color, title) = self.status_look(&p);
+                        theme::sides(
+                            ui,
+                            |ui| {
+                                self.logo(ui, 28.0);
+                                ui.label(
+                                    egui::RichText::new("deskrust-remote")
+                                        .family(theme::strong_family())
+                                        .size(15.5),
+                                );
+                            },
+                            |ui| theme::pill(ui, color, &title),
+                        );
+                    });
+                let items = self.nav_items();
+                egui::TopBottomPanel::bottom("tabbar")
+                    .frame(
+                        egui::Frame::new()
+                            .fill(p.sidebar)
+                            .stroke(egui::Stroke::new(1.0_f32, p.border))
+                            .inner_margin(egui::Margin::symmetric(6, 4)),
+                    )
+                    .show(ctx, |ui| {
+                        let w = ui.available_width() / items.len() as f32;
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 0.0;
+                            for (nav, icon, label) in items {
+                                if theme::tab_item(ui, current == nav, icon, label, w).clicked() {
+                                    go = Some(nav);
+                                }
+                            }
+                        });
+                    });
+            }
+        }
+        if let Some(nav) = go {
+            self.go(nav);
+        }
+    }
+}
+
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         self.handle_events();
@@ -889,73 +1395,109 @@ impl eframe::App for App {
             }
         }
 
-        self.log_panel(ctx);
-        egui::CentralPanel::default().show(ctx, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                let page = std::mem::replace(&mut self.page, Page::Main);
-                self.page = match page {
-                    Page::Main => {
-                        self.main_page(ui);
-                        // main_page may have opened another page
-                        std::mem::replace(&mut self.page, Page::Main)
-                    }
-                    Page::Layout(mut editor) => match editor.ui(ui) {
-                        layout_editor::Outcome::Open => Page::Layout(editor),
-                        layout_editor::Outcome::Cancel => Page::Main,
-                        layout_editor::Outcome::Save(changes) => match self.save_layout(&changes) {
-                            Ok(()) => {
-                                if self.core.is_running() {
-                                    self.restart();
-                                }
-                                Page::Main
-                            }
-                            Err(e) => {
-                                self.error = Some(e);
-                                Page::Layout(editor)
-                            }
-                        },
-                    },
-                    Page::Settings(mut page) => {
-                        let settings = self.settings.clone();
-                        match page.ui(ui, &settings) {
-                            settings_page::Outcome::Open => Page::Settings(page),
-                            settings_page::Outcome::Cancel => Page::Main,
-                            settings_page::Outcome::Regenerate => {
-                                match trust::regenerate(&self.settings) {
-                                    Ok(fp) => self.own_fingerprint = Ok(fp),
-                                    Err(e) => self.error = Some(e),
-                                }
-                                if self.core.is_running() {
-                                    self.restart();
-                                }
-                                Page::Settings(page)
-                            }
-                            settings_page::Outcome::Save(form) => match self.save_settings(&form) {
-                                Ok(()) => {
-                                    if self.settings.security().tls_enabled {
-                                        self.own_fingerprint =
-                                            trust::own_fingerprint(&self.settings);
-                                    }
-                                    if self.core.is_running() {
-                                        self.restart();
-                                    }
-                                    Page::Main
-                                }
-                                Err(e) => {
-                                    self.error = Some(e);
-                                    Page::Settings(page)
-                                }
-                            },
+        let width = ctx.screen_rect().width();
+        let layout = if width >= 1000.0 {
+            NavLayout::Sidebar
+        } else if width >= 680.0 {
+            NavLayout::Rail
+        } else {
+            NavLayout::Bars
+        };
+        self.navigation(ctx, layout);
+        let p = theme::palette(ctx.style().visuals.dark_mode);
+        let margin = if layout == NavLayout::Bars { 14 } else { 28 };
+        egui::CentralPanel::default()
+            .frame(
+                egui::Frame::new()
+                    .fill(p.bg)
+                    .inner_margin(egui::Margin::symmetric(margin, 20)),
+            )
+            .show(ctx, |ui| {
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.set_max_width(ui.available_width().min(860.0));
+                        let page = std::mem::replace(&mut self.page, Page::Main);
+                        let title = match &page {
+                            Page::Main => tr("Home"),
+                            Page::Layout(_) => tr("Screens"),
+                            Page::Settings(_) => tr("Settings"),
+                            Page::Log => tr("Log"),
+                        };
+                        ui.heading(title);
+                        ui.add_space(6.0);
+                        if !matches!(page, Page::Main) {
+                            self.banners(ui);
                         }
-                    }
-                };
-                if !matches!(self.page, Page::Main) {
-                    if let Some(e) = &self.error {
-                        ui.colored_label(ui.visuals().error_fg_color, e);
-                    }
-                }
+                        self.page = match page {
+                            Page::Main => {
+                                self.main_page(ui);
+                                // main_page may have opened another page
+                                std::mem::replace(&mut self.page, Page::Main)
+                            }
+                            Page::Log => {
+                                self.log_page(ui);
+                                Page::Log
+                            }
+                            Page::Layout(mut editor) => {
+                                let connected = self.status.clients.clone();
+                                match editor.ui(ui, &connected) {
+                                    layout_editor::Outcome::Open => Page::Layout(editor),
+                                    layout_editor::Outcome::Cancel => Page::Main,
+                                    layout_editor::Outcome::Save(changes) => {
+                                        match self.save_layout(&changes) {
+                                            Ok(()) => {
+                                                if self.core.is_running() {
+                                                    self.restart();
+                                                }
+                                                Page::Main
+                                            }
+                                            Err(e) => {
+                                                self.error = Some(e);
+                                                Page::Layout(editor)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Page::Settings(mut page) => {
+                                let settings = self.settings.clone();
+                                match page.ui(ui, &settings) {
+                                    settings_page::Outcome::Open => Page::Settings(page),
+                                    settings_page::Outcome::Cancel => Page::Main,
+                                    settings_page::Outcome::Regenerate => {
+                                        match trust::regenerate(&self.settings) {
+                                            Ok(fp) => self.own_fingerprint = Ok(fp),
+                                            Err(e) => self.error = Some(e),
+                                        }
+                                        if self.core.is_running() {
+                                            self.restart();
+                                        }
+                                        Page::Settings(page)
+                                    }
+                                    settings_page::Outcome::Save(form) => {
+                                        match self.save_settings(&form) {
+                                            Ok(()) => {
+                                                if self.settings.security().tls_enabled {
+                                                    self.own_fingerprint =
+                                                        trust::own_fingerprint(&self.settings);
+                                                }
+                                                if self.core.is_running() {
+                                                    self.restart();
+                                                }
+                                                Page::Main
+                                            }
+                                            Err(e) => {
+                                                self.error = Some(e);
+                                                Page::Settings(page)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        };
+                    });
             });
-        });
         self.dialogs(ctx);
         self.take_screenshot(ctx);
 

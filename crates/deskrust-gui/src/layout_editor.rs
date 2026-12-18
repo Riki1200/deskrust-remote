@@ -2,6 +2,7 @@
 //! `ServerConfigDialog` and `ComputerSettingsDialog`).
 
 use crate::i18n::tr;
+use crate::theme;
 use deskrust_config::layout::options_section;
 use deskrust_config::server_config::is_valid_screen_name;
 use deskrust_config::settings::ComputerSettings;
@@ -270,91 +271,120 @@ impl LayoutEditor {
         Ok(changes)
     }
 
-    pub(crate) fn ui(&mut self, ui: &mut egui::Ui) -> Outcome {
+    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, connected: &[String]) -> Outcome {
         let mut outcome = Outcome::Open;
-        ui.heading(tr("Screens"));
-        ui.label(tr(
-            "Drag a computer to move it. Computers next to each other are linked: the cursor goes from one to the other across that edge.",
-        ));
-        ui.add_space(6.0);
+        let p = theme::pal(ui);
 
-        ui.add_enabled_ui(!self.external, |ui| {
+        theme::card(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(tr("Columns"));
-                ui.add(egui::DragValue::new(&mut self.columns).range(1..=10));
-                ui.label(tr("Rows"));
-                ui.add(egui::DragValue::new(&mut self.rows).range(1..=10));
+                ui.vertical(|ui| {
+                    theme::card_title(
+                        ui,
+                        tr("Layout"),
+                        Some(tr(
+                            "Drag a computer to move it. Computers next to each other are linked: the cursor goes from one to the other across that edge.",
+                        )),
+                    );
+                });
             });
-            if (self.columns, self.rows) != (self.layout.columns(), self.layout.rows()) {
-                self.commit_selected();
-                let name = self.selected_name();
-                self.layout.resize(self.columns, self.rows);
-                self.selected = name.and_then(|n| self.layout.position(&n));
-                self.load_selected();
-            }
-            ui.add_space(4.0);
-            self.grid(ui);
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.label(tr("New computer"));
-                let r = ui.text_edit_singleline(&mut self.new_name);
-                let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                if ui.button(tr("Add")).clicked() || enter {
-                    self.add_computer();
+            ui.add_enabled_ui(!self.external, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(tr("Columns")).color(p.dim));
+                    ui.add(egui::DragValue::new(&mut self.columns).range(1..=10));
+                    ui.add_space(8.0);
+                    ui.label(egui::RichText::new(tr("Rows")).color(p.dim));
+                    ui.add(egui::DragValue::new(&mut self.rows).range(1..=10));
+                });
+                if (self.columns, self.rows) != (self.layout.columns(), self.layout.rows()) {
+                    self.commit_selected();
+                    let name = self.selected_name();
+                    self.layout.resize(self.columns, self.rows);
+                    self.selected = name.and_then(|n| self.layout.position(&n));
+                    self.load_selected();
                 }
+                ui.add_space(6.0);
+                self.grid(ui, connected);
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    let r = ui.add(
+                        egui::TextEdit::singleline(&mut self.new_name)
+                            .hint_text(tr("New computer"))
+                            .desired_width(240.0),
+                    );
+                    let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    if theme::secondary_button(ui, &format!("+  {}", tr("Add"))).clicked() || enter
+                    {
+                        self.add_computer();
+                    }
+                });
             });
         });
 
-        ui.add_space(6.0);
         if !self.external {
+            ui.add_space(8.0);
             self.computer_panel(ui);
         }
 
-        ui.add_space(6.0);
-        ui.checkbox(&mut self.external, tr("Use an external configuration file"));
-        if self.external {
-            ui.label(tr(
-                "Choose the screens in the file below; the grid is not used.",
-            ));
-            ui.text_edit_singleline(&mut self.external_file);
-        } else {
-            egui::CollapsingHeader::new(tr("Hotkeys and options")).show(ui, |ui| {
-                ui.label(tr(
-                    "Lines for the server's options section, e.g. keystroke(Control+Alt+Left) = switchInDirection(left)",
-                ));
+        ui.add_space(8.0);
+        theme::card(ui, |ui| {
+            theme::card_title(ui, tr("Hotkeys and options"), None);
+            ui.checkbox(&mut self.external, tr("Use an external configuration file"));
+            if self.external {
+                ui.label(
+                    egui::RichText::new(tr(
+                        "Choose the screens in the file below; the grid is not used.",
+                    ))
+                    .color(p.dim),
+                );
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.external_file)
+                        .desired_width(f32::INFINITY),
+                );
+            } else {
+                ui.label(
+                    egui::RichText::new(tr(
+                        "Lines for the server's options section, e.g. keystroke(Control+Alt+Left) = switchInDirection(left)",
+                    ))
+                    .color(p.dim),
+                );
                 ui.add(
                     egui::TextEdit::multiline(&mut self.options)
                         .code_editor()
                         .desired_rows(4)
                         .desired_width(f32::INFINITY),
                 );
-            });
-        }
+            }
+        });
 
-        if let Some(e) = &self.error {
-            ui.colored_label(ui.visuals().error_fg_color, e);
+        if let Some(e) = self.error.clone() {
+            ui.add_space(8.0);
+            if theme::banner(ui, theme::Tone::Error, &e, tr("Dismiss")) {
+                self.error = None;
+            }
         }
-        ui.add_space(8.0);
+        ui.add_space(12.0);
         ui.horizontal(|ui| {
-            if ui.button(tr("Save")).clicked() {
+            if theme::primary_button(ui, tr("Save"), true).clicked() {
                 match self.changes() {
                     Ok(c) => outcome = Outcome::Save(Box::new(c)),
                     Err(e) => self.error = Some(e),
                 }
             }
-            if ui.button(tr("Cancel")).clicked() {
+            if theme::secondary_button(ui, tr("Cancel")).clicked() {
                 outcome = Outcome::Cancel;
             }
         });
         outcome
     }
 
-    fn grid(&mut self, ui: &mut egui::Ui) {
+    fn grid(&mut self, ui: &mut egui::Ui, connected: &[String]) {
+        let p = theme::pal(ui);
         let mut clicked = None;
         let mut dropped = None;
         let cols = self.layout.columns().max(1) as f32;
         let width = ((ui.available_width() - GAP * (cols - 1.0)) / cols).clamp(48.0, CELL.x);
         let cell = egui::vec2(width, CELL.y * (width / CELL.x).max(0.75));
+        let scale = (width / CELL.x).max(0.7);
         egui::Grid::new("layout-grid")
             .spacing(egui::vec2(GAP, GAP))
             .show(ui, |ui| {
@@ -366,39 +396,70 @@ impl LayoutEditor {
                         let selected = self.selected == Some((c, r));
                         let is_server =
                             !name.is_empty() && name.eq_ignore_ascii_case(&self.server_name);
-                        let visuals = ui.visuals();
-                        let fill = if name.is_empty() {
-                            visuals.extreme_bg_color
+                        let online = !name.is_empty()
+                            && connected.iter().any(|n| n.eq_ignore_ascii_case(&name));
+                        let radius = egui::CornerRadius::same(12);
+                        let (fill, stroke) = if name.is_empty() {
+                            let s = if resp.hovered() {
+                                egui::Stroke::new(1.0_f32, p.accent.gamma_multiply(0.5))
+                            } else {
+                                egui::Stroke::new(1.0_f32, p.border.gamma_multiply(0.7))
+                            };
+                            (p.field, s)
                         } else if is_server {
-                            visuals.selection.bg_fill.gamma_multiply(0.6)
+                            (
+                                p.accent.gamma_multiply(0.18),
+                                egui::Stroke::new(1.5_f32, p.accent),
+                            )
                         } else {
-                            visuals.widgets.inactive.bg_fill
+                            (p.raised, egui::Stroke::new(1.0_f32, p.border))
                         };
                         let stroke = if selected {
-                            egui::Stroke::new(2.0_f32, visuals.selection.stroke.color)
-                        } else if resp.hovered() {
-                            visuals.widgets.hovered.bg_stroke
+                            egui::Stroke::new(2.5_f32, p.accent)
                         } else {
-                            visuals.widgets.noninteractive.bg_stroke
+                            stroke
                         };
                         ui.painter()
-                            .rect(rect, 6.0, fill, stroke, egui::StrokeKind::Inside);
+                            .rect(rect, radius, fill, stroke, egui::StrokeKind::Inside);
                         if !name.is_empty() {
-                            let label = if is_server {
-                                format!("{name}\n({})", tr("this computer"))
-                            } else {
-                                name.clone()
-                            };
+                            let icon = if is_server { "🖥" } else { "💻" };
+                            let icon_color = if is_server { p.accent } else { p.dim };
                             ui.painter().text(
-                                rect.center(),
+                                rect.center() - egui::vec2(0.0, 11.0 * scale),
                                 egui::Align2::CENTER_CENTER,
-                                label,
-                                egui::FontId::proportional((14.0 * width / CELL.x).max(10.0)),
-                                visuals.text_color(),
+                                icon,
+                                egui::FontId::proportional(20.0 * scale),
+                                icon_color,
                             );
+                            ui.painter().text(
+                                rect.center() + egui::vec2(0.0, 13.0 * scale),
+                                egui::Align2::CENTER_CENTER,
+                                &name,
+                                egui::FontId::new(13.5 * scale, theme::strong_family()),
+                                p.text,
+                            );
+                            if online || is_server {
+                                let color = if online { p.success } else { p.accent };
+                                ui.painter().circle_filled(
+                                    rect.right_top() + egui::vec2(-10.0, 10.0),
+                                    4.0,
+                                    color,
+                                );
+                            }
                             if resp.drag_started() {
                                 resp.dnd_set_drag_payload((c, r));
                             }
+                            if resp.hovered() {
+                                ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                            }
+                        } else if resp.hovered() {
+                            ui.painter().text(
+                                rect.center(),
+                                egui::Align2::CENTER_CENTER,
+                                "+",
+                                egui::FontId::proportional(18.0 * scale),
+                                p.dim,
+                            );
                         }
                         if let Some(from) = resp.dnd_release_payload::<(usize, usize)>() {
                             dropped = Some((*from, (c, r)));
@@ -428,30 +489,57 @@ impl LayoutEditor {
             return;
         };
         let is_server = name.eq_ignore_ascii_case(&self.server_name);
-        egui::Frame::group(ui.style()).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(tr("Name"));
-                let r = ui.add_enabled(!is_server, egui::TextEdit::singleline(&mut self.rename));
+        theme::card(ui, |ui| {
+            let (_, remove) = theme::sides(
+                ui,
+                |ui| {
+                    ui.vertical(|ui| {
+                        theme::card_title(
+                            ui,
+                            &name,
+                            Some(if is_server {
+                                tr("this computer")
+                            } else {
+                                tr("Settings for this computer")
+                            }),
+                        );
+                    });
+                },
+                |ui| !is_server && theme::danger_button(ui, tr("Remove")).clicked(),
+            );
+            if remove {
+                self.remove_selected();
+            }
+            if self.selected_name().is_none() {
+                return;
+            }
+            theme::field_row(ui, tr("Name"), |ui| {
+                let r = ui.add_enabled(
+                    !is_server,
+                    egui::TextEdit::singleline(&mut self.rename).desired_width(f32::INFINITY),
+                );
                 if r.lost_focus() {
                     self.commit_selected();
                 }
-                if !is_server && ui.button(tr("Remove")).clicked() {
-                    self.remove_selected();
-                }
             });
-            ui.horizontal(|ui| {
-                ui.label(tr("Aliases (comma separated)"));
-                if ui.text_edit_singleline(&mut self.aliases).lost_focus() {
+            theme::field_row(ui, tr("Aliases (comma separated)"), |ui| {
+                if ui
+                    .add(egui::TextEdit::singleline(&mut self.aliases).desired_width(f32::INFINITY))
+                    .lost_focus()
+                {
                     self.commit_selected();
                 }
             });
             let Some(c) = self.computers.get_mut(&key(&name)) else {
                 return;
             };
-            egui::CollapsingHeader::new(tr("Modifier keys"))
-                .id_salt("modifiers")
-                .show(ui, |ui| {
-                    egui::Grid::new("modifier-grid").show(ui, |ui| {
+            ui.add_space(4.0);
+            let mut sections = |cols: &mut [egui::Ui]| {
+                let (i1, i2) = if cols.len() == 1 { (0, 0) } else { (1, 2) };
+                theme::overline(&mut cols[0], tr("Modifier keys"));
+                egui::Grid::new("modifier-grid")
+                    .spacing(egui::vec2(8.0, 6.0))
+                    .show(&mut cols[0], |ui| {
                         for (label, value) in [
                             ("Shift", &mut c.modifier_shift),
                             ("Ctrl", &mut c.modifier_ctrl),
@@ -465,41 +553,41 @@ impl LayoutEditor {
                             ui.end_row();
                         }
                     });
-                });
-            egui::CollapsingHeader::new(tr("Switch only from corners"))
-                .id_salt("corners")
-                .show(ui, |ui| {
-                    for (label, bit) in [
-                        ("Top left", corner::TOP_LEFT),
-                        ("Top right", corner::TOP_RIGHT),
-                        ("Bottom left", corner::BOTTOM_LEFT),
-                        ("Bottom right", corner::BOTTOM_RIGHT),
-                    ] {
-                        let mut on = c.switch_corners & bit != 0;
-                        if ui.checkbox(&mut on, tr(label)).changed() {
-                            c.switch_corners ^= bit;
-                        }
+                theme::overline(&mut cols[i1], tr("Switch only from corners"));
+                for (label, bit) in [
+                    ("Top left", corner::TOP_LEFT),
+                    ("Top right", corner::TOP_RIGHT),
+                    ("Bottom left", corner::BOTTOM_LEFT),
+                    ("Bottom right", corner::BOTTOM_RIGHT),
+                ] {
+                    let mut on = c.switch_corners & bit != 0;
+                    if cols[i1].checkbox(&mut on, tr(label)).changed() {
+                        c.switch_corners ^= bit;
                     }
-                    ui.horizontal(|ui| {
-                        ui.label(tr("Corner size"));
-                        ui.add(egui::DragValue::new(&mut c.switch_corner_size).range(0..=1000));
-                    });
+                }
+                cols[i1].horizontal(|ui| {
+                    ui.label(tr("Corner size"));
+                    ui.add(egui::DragValue::new(&mut c.switch_corner_size).range(0..=1000));
                 });
-            egui::CollapsingHeader::new(tr("Fixes"))
-                .id_salt("fixes")
-                .show(ui, |ui| {
-                    ui.checkbox(&mut c.half_duplex_caps_lock, tr("Caps Lock: half duplex"));
-                    ui.checkbox(&mut c.half_duplex_num_lock, tr("Num Lock: half duplex"));
-                    ui.checkbox(
-                        &mut c.half_duplex_scroll_lock,
-                        tr("Scroll Lock: half duplex"),
-                    );
-                    ui.checkbox(
-                        &mut c.xtest_xinerama_unaware,
-                        tr("XTest is Xinerama unaware"),
-                    );
-                    ui.checkbox(&mut c.weak_x11_focus, tr("Weak X11 focus"));
-                });
+                theme::overline(&mut cols[i2], tr("Fixes"));
+                let ui = &mut cols[i2];
+                ui.checkbox(&mut c.half_duplex_caps_lock, tr("Caps Lock: half duplex"));
+                ui.checkbox(&mut c.half_duplex_num_lock, tr("Num Lock: half duplex"));
+                ui.checkbox(
+                    &mut c.half_duplex_scroll_lock,
+                    tr("Scroll Lock: half duplex"),
+                );
+                ui.checkbox(
+                    &mut c.xtest_xinerama_unaware,
+                    tr("XTest is Xinerama unaware"),
+                );
+                ui.checkbox(&mut c.weak_x11_focus, tr("Weak X11 focus"));
+            };
+            if theme::is_narrow(ui) {
+                sections(std::slice::from_mut(ui));
+            } else {
+                ui.columns(3, sections);
+            }
         });
     }
 }

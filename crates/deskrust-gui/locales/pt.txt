@@ -1,0 +1,422 @@
+# Portuguese (Português) translation of deskrust-remote.
+# Each entry: a line "> English text", then "< translation".
+
+> Add
+< Adicionar
+
+> Aliases (comma separated)
+< Apelidos (separados por vírgulas)
+
+> Allow locking the cursor to a screen
+< Permitir prender o cursor a uma tela
+
+> Ask before trusting a new computer
+< Perguntar antes de confiar em um novo computador
+
+> Cancel
+< Cancelar
+
+> Cannot save the settings
+< Não foi possível salvar as configurações
+
+> Cannot start the core
+< Não foi possível iniciar o núcleo
+
+> Caps Lock: half duplex
+< Caps Lock: half duplex
+
+> Certificates this computer accepts without asking
+< Certificados que este computador aceita sem perguntar
+
+> Changes are applied by restarting the core.
+< As alterações são aplicadas reiniciando o núcleo.
+
+> Choose the screens in the file below; the grid is not used.
+< As telas vêm do arquivo abaixo; a grade não é usada.
+
+> Clear
+< Limpar
+
+> Client
+< Cliente
+
+> Columns
+< Colunas
+
+> Computer name
+< Nome do computador
+
+> Computers connected:
+< Computadores conectados:
+
+> Computers using this keyboard and mouse right now
+< Computadores usando este teclado e mouse agora
+
+> Configure screens…
+< Configurar telas…
+
+> Connected
+< Conectado
+
+> Connected computers
+< Computadores conectados
+
+> Connecting…
+< Conectando…
+
+> Copy
+< Copiar
+
+> Copy full signature
+< Copiar a assinatura completa
+
+> Corner size
+< Tamanho do canto
+
+> Create a new certificate
+< Criar um novo certificado
+
+> Disconnected
+< Desconectado
+
+> Dismiss
+< Dispensar
+
+> Do not trust
+< Não confiar
+
+> Drag a computer to move it. Computers next to each other are linked: the cursor goes from one to the other across that edge.
+< Arraste um computador para movê-lo. Computadores vizinhos ficam ligados: o cursor passa de um para o outro por essa borda.
+
+> Encrypt connections (TLS)
+< Criptografar as conexões (TLS)
+
+> Encrypted with
+< Criptografado com
+
+> Enter the server address first
+< Informe primeiro o endereço do servidor
+
+> Error in the configuration
+< Erro na configuração
+
+> Every computer that trusts this one will ask again.
+< Todos os computadores que confiam neste perguntarão de novo.
+
+> Fixes
+< Correções
+
+> Forget
+< Esquecer
+
+> Full signature
+< Assinatura completa
+
+> General
+< Geral
+
+> Heartbeat (ms)
+< Pulsação (ms)
+
+> Home
+< Início
+
+> Horizontal scroll speed
+< Velocidade da rolagem horizontal
+
+> Host name or IP address of the server
+< Nome ou endereço IP do servidor
+
+> Hotkeys and options
+< Atalhos e opções
+
+> IP address of this computer
+< Endereço IP deste computador
+
+> Ignore
+< Ignorar
+
+> Interface (empty: all)
+< Interface (vazio: todas)
+
+> Invert horizontal scrolling
+< Inverter a rolagem horizontal
+
+> Invert vertical scrolling
+< Inverter a rolagem vertical
+
+> Keep running in the tray when the window is closed
+< Continuar na bandeja ao fechar a janela
+
+> Keep the window in front (Windows)
+< Manter a janela à frente (Windows)
+
+> Keyboard layouts missing on this computer
+< Layouts de teclado ausentes neste computador
+
+> Language
+< Idioma
+
+> Layout
+< Disposição
+
+> Lines for the server's options section, e.g. keystroke(Control+Alt+Left) = switchInDirection(left)
+< Linhas da seção de opções do servidor, por exemplo keystroke(Control+Alt+Left) = switchInDirection(left)
+
+> Lock the cursor to the screen by default
+< Prender o cursor à tela por padrão
+
+> Log
+< Registro
+
+> Log level
+< Nível de registro
+
+> Mode
+< Modo
+
+> Modifier keys
+< Teclas modificadoras
+
+> Name
+< Nome
+
+> Network and security
+< Rede e segurança
+
+> New computer
+< Novo computador
+
+> No computers connected yet
+< Nenhum computador conectado ainda
+
+> Not encrypted
+< Sem criptografia
+
+> Not running
+< Parado
+
+> Nothing yet
+< Nada ainda
+
+> Num Lock: half duplex
+< Num Lock: half duplex
+
+> Other computers show this signature before trusting this one
+< Os outros computadores mostram esta assinatura antes de confiar neste
+
+> Other computers will use this keyboard and mouse
+< Os outros computadores usarão este teclado e mouse
+
+> Port
+< Porta
+
+> Protocol
+< Protocolo
+
+> Quit
+< Sair
+
+> Ready to start
+< Pronto para iniciar
+
+> Relative mouse moves
+< Movimentos relativos do mouse
+
+> Remove
+< Remover
+
+> Restart
+< Reiniciar
+
+> Retrying in
+< Nova tentativa em
+
+> Rows
+< Linhas
+
+> Save
+< Salvar
+
+> Screens
+< Telas
+
+> Scroll Lock: half duplex
+< Scroll Lock: half duplex
+
+> Server
+< Servidor
+
+> Server address
+< Endereço do servidor
+
+> Server:
+< Servidor:
+
+> Settings
+< Configurações
+
+> Settings for this computer
+< Configurações deste computador
+
+> Share the clipboard
+< Compartilhar a área de transferência
+
+> Share this computer's keyboard and mouse
+< Compartilha o teclado e o mouse deste computador
+
+> Show
+< Mostrar
+
+> Signature
+< Assinatura
+
+> Slow down reconnection attempts after 5 minutes
+< Espaçar as novas tentativas após 5 minutos
+
+> Start
+< Iniciar
+
+> Start the core when the app opens
+< Iniciar o núcleo ao abrir o aplicativo
+
+> Starting…
+< Iniciando…
+
+> Stop
+< Parar
+
+> Stopping…
+< Parando…
+
+> Switch delay (ms)
+< Atraso na troca (ms)
+
+> Switch on double tap (ms)
+< Trocar com toque duplo (ms)
+
+> Switch only from corners
+< Trocar só pelos cantos
+
+> Takes effect the next time the app starts
+< Vale na próxima vez que o aplicativo abrir
+
+> That name is already in use
+< Esse nome já está em uso
+
+> The computer name is not valid
+< O nome do computador não é válido
+
+> The computer whose keyboard and mouse you want to use
+< O computador cujo teclado e mouse você quer usar
+
+> The core process stopped unexpectedly
+< O núcleo parou inesperadamente
+
+> The screen layout is full
+< A grade de telas está cheia
+
+> The server refused this computer
+< O servidor recusou este computador
+
+> This computer
+< Este computador
+
+> This computer will follow the server's keyboard and mouse
+< Este computador seguirá o teclado e o mouse do servidor
+
+> This is the first connection with this computer. Check that this signature matches the one shown on the other computer, on its home page.
+< É a primeira conexão com este computador. Confira se esta assinatura é igual à exibida no outro computador, na página inicial dele.
+
+> Trust
+< Confiar
+
+> Trust this client?
+< Confiar neste cliente?
+
+> Trust this server?
+< Confiar neste servidor?
+
+> Trusted clients
+< Clientes confiáveis
+
+> Trusted computers
+< Computadores confiáveis
+
+> Trusted servers
+< Servidores confiáveis
+
+> Unknown computer
+< Computador desconhecido
+
+> Use an external configuration file
+< Usar um arquivo de configuração externo
+
+> Use another computer's keyboard and mouse
+< Usa o teclado e o mouse de outro computador
+
+> Use the server's keyboard layout
+< Usar o layout de teclado do servidor
+
+> Vertical scroll speed
+< Velocidade da rolagem vertical
+
+> Waiting for clients
+< Aguardando clientes
+
+> Weak X11 focus
+< Foco fraco no X11
+
+> What the core is doing, newest at the bottom
+< O que o núcleo está fazendo; o mais recente embaixo
+
+> Write the log to a file
+< Gravar o registro em um arquivo
+
+> XTest is Xinerama unaware
+< XTest não reconhece Xinerama
+
+> a computer with this name is already connected
+< já há um computador conectado com este nome
+
+> exit code
+< código de saída
+
+> line
+< linha
+
+> none
+< nenhum
+
+> port
+< porta
+
+> protocol error
+< erro de protocolo
+
+> seconds
+< segundos
+
+> the server does not know this computer: add it to the server's screen layout
+< o servidor não conhece este computador: adicione-o às telas do servidor
+
+> the versions are not compatible
+< as versões não são compatíveis
+
+> this computer
+< este computador
+
+> tried to connect, but it is not in the screen layout. Add it?
+< tentou se conectar, mas não está na configuração de telas. Adicionar?
+
+> Top left
+< Superior esquerdo
+
+> Top right
+< Superior direito
+
+> Bottom left
+< Inferior esquerdo
+
+> Bottom right
+< Inferior direito

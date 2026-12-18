@@ -9,7 +9,9 @@ mod app;
 mod core;
 mod i18n;
 mod layout_editor;
+mod qr;
 mod settings_page;
+mod theme;
 mod tray;
 mod trust;
 
@@ -29,15 +31,17 @@ Options:
   -v, --version          Display version information
   -s, --settings <file>  Use this settings file instead of the default
   --dry-run              Start the core with --dry-run (it touches no input)
-  --show <page>          Open on a page: main, screens or settings
+  --show <page>          Open on a page: main, screens, settings or log
   --screenshot <file>    Save a PNG of the window after a few seconds, then
                          quit (for documentation; hides the IP address)
   --screenshot-delay <s> Seconds to wait before the screenshot (default 3)
+  --window-size <WxH>    Initial window size in points, e.g. 420x780
 ";
 
 fn main() -> std::process::ExitCode {
     let mut settings: Option<PathBuf> = None;
     let mut opts = app::Options::default();
+    let mut size = [1040.0_f32, 720.0];
     let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
         match arg.to_string_lossy().as_ref() {
@@ -50,7 +54,8 @@ fn main() -> std::process::ExitCode {
                 return std::process::ExitCode::SUCCESS;
             }
             "--dry-run" => opts.dry_run = true,
-            "-s" | "--settings" | "--show" | "--screenshot" | "--screenshot-delay" => {
+            "-s" | "--settings" | "--show" | "--screenshot" | "--screenshot-delay"
+            | "--window-size" => {
                 let Some(value) = args.next() else {
                     eprintln!("missing value after {}\n\n{HELP}", arg.to_string_lossy());
                     return std::process::ExitCode::from(3);
@@ -60,12 +65,26 @@ fn main() -> std::process::ExitCode {
                         "main" => opts.page = app::StartPage::Main,
                         "screens" => opts.page = app::StartPage::Screens,
                         "settings" => opts.page = app::StartPage::Settings,
+                        "log" => opts.page = app::StartPage::Log,
                         other => {
                             eprintln!("unknown page '{other}'\n\n{HELP}");
                             return std::process::ExitCode::from(3);
                         }
                     },
                     "--screenshot" => opts.screenshot = Some(PathBuf::from(value)),
+                    "--window-size" => {
+                        let v = value.to_string_lossy();
+                        let parsed = v.split_once('x').and_then(|(w, h)| {
+                            Some((w.trim().parse::<f32>().ok()?, h.trim().parse::<f32>().ok()?))
+                        });
+                        match parsed {
+                            Some((w, h)) if w >= 320.0 && h >= 400.0 => size = [w, h],
+                            _ => {
+                                eprintln!("bad size after --window-size\n\n{HELP}");
+                                return std::process::ExitCode::from(3);
+                            }
+                        }
+                    }
                     "--screenshot-delay" => match value.to_string_lossy().parse::<f32>() {
                         Ok(s) if s.is_finite() && s >= 0.0 => opts.screenshot_delay = s,
                         _ => {
@@ -113,8 +132,8 @@ fn main() -> std::process::ExitCode {
         viewport: egui::ViewportBuilder::default()
             .with_title(APP_NAME)
             .with_app_id(APP_NAME)
-            .with_inner_size([560.0, 720.0])
-            .with_min_inner_size([420.0, 480.0])
+            .with_inner_size(size)
+            .with_min_inner_size([360.0, 480.0])
             .with_icon(icon),
         ..Default::default()
     };

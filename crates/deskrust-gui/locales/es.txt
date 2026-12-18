@@ -1,0 +1,422 @@
+# Spanish (Español) translation of deskrust-remote.
+# Each entry: a line "> English text", then "< translation".
+
+> Add
+< Añadir
+
+> Aliases (comma separated)
+< Alias (separados por comas)
+
+> Allow locking the cursor to a screen
+< Permitir bloquear el cursor en una pantalla
+
+> Ask before trusting a new computer
+< Preguntar antes de confiar en un equipo nuevo
+
+> Cancel
+< Cancelar
+
+> Cannot save the settings
+< No se pueden guardar los ajustes
+
+> Cannot start the core
+< No se puede iniciar el núcleo
+
+> Caps Lock: half duplex
+< Bloq Mayús: semidúplex
+
+> Certificates this computer accepts without asking
+< Certificados que este equipo acepta sin preguntar
+
+> Changes are applied by restarting the core.
+< Los cambios se aplican reiniciando el núcleo.
+
+> Choose the screens in the file below; the grid is not used.
+< Las pantallas se toman del archivo de abajo; la cuadrícula no se usa.
+
+> Clear
+< Vaciar
+
+> Client
+< Cliente
+
+> Columns
+< Columnas
+
+> Computer name
+< Nombre del equipo
+
+> Computers connected:
+< Equipos conectados:
+
+> Computers using this keyboard and mouse right now
+< Equipos que usan ahora este teclado y este ratón
+
+> Configure screens…
+< Configurar pantallas…
+
+> Connected
+< Conectado
+
+> Connected computers
+< Equipos conectados
+
+> Connecting…
+< Conectando…
+
+> Copy
+< Copiar
+
+> Copy full signature
+< Copiar la firma completa
+
+> Corner size
+< Tamaño de la esquina
+
+> Create a new certificate
+< Crear un certificado nuevo
+
+> Disconnected
+< Desconectado
+
+> Dismiss
+< Cerrar aviso
+
+> Do not trust
+< No confiar
+
+> Drag a computer to move it. Computers next to each other are linked: the cursor goes from one to the other across that edge.
+< Arrastra un equipo para moverlo. Los equipos contiguos quedan enlazados: el cursor pasa de uno a otro por ese borde.
+
+> Encrypt connections (TLS)
+< Cifrar las conexiones (TLS)
+
+> Encrypted with
+< Cifrado con
+
+> Enter the server address first
+< Escribe primero la dirección del servidor
+
+> Error in the configuration
+< Error en la configuración
+
+> Every computer that trusts this one will ask again.
+< Todos los equipos que confían en este volverán a preguntar.
+
+> Fixes
+< Correcciones
+
+> Forget
+< Olvidar
+
+> Full signature
+< Firma completa
+
+> General
+< General
+
+> Heartbeat (ms)
+< Latido (ms)
+
+> Home
+< Inicio
+
+> Horizontal scroll speed
+< Velocidad del desplazamiento horizontal
+
+> Host name or IP address of the server
+< Nombre o dirección IP del servidor
+
+> Hotkeys and options
+< Atajos y opciones
+
+> IP address of this computer
+< Dirección IP de este equipo
+
+> Ignore
+< Ignorar
+
+> Interface (empty: all)
+< Interfaz (vacío: todas)
+
+> Invert horizontal scrolling
+< Invertir el desplazamiento horizontal
+
+> Invert vertical scrolling
+< Invertir el desplazamiento vertical
+
+> Keep running in the tray when the window is closed
+< Seguir en la bandeja al cerrar la ventana
+
+> Keep the window in front (Windows)
+< Mantener la ventana delante (Windows)
+
+> Keyboard layouts missing on this computer
+< Distribuciones de teclado que faltan en este equipo
+
+> Language
+< Idioma
+
+> Layout
+< Distribución
+
+> Lines for the server's options section, e.g. keystroke(Control+Alt+Left) = switchInDirection(left)
+< Líneas de la sección de opciones del servidor, por ejemplo keystroke(Control+Alt+Left) = switchInDirection(left)
+
+> Lock the cursor to the screen by default
+< Bloquear el cursor en la pantalla por defecto
+
+> Log
+< Registro
+
+> Log level
+< Nivel de registro
+
+> Mode
+< Modo
+
+> Modifier keys
+< Teclas modificadoras
+
+> Name
+< Nombre
+
+> Network and security
+< Red y seguridad
+
+> New computer
+< Equipo nuevo
+
+> No computers connected yet
+< Todavía no hay equipos conectados
+
+> Not encrypted
+< Sin cifrar
+
+> Not running
+< Detenido
+
+> Nothing yet
+< Nada todavía
+
+> Num Lock: half duplex
+< Bloq Num: semidúplex
+
+> Other computers show this signature before trusting this one
+< Los demás equipos muestran esta firma antes de confiar en este
+
+> Other computers will use this keyboard and mouse
+< Los demás equipos usarán este teclado y este ratón
+
+> Port
+< Puerto
+
+> Protocol
+< Protocolo
+
+> Quit
+< Salir
+
+> Ready to start
+< Listo para iniciar
+
+> Relative mouse moves
+< Movimientos relativos del ratón
+
+> Remove
+< Quitar
+
+> Restart
+< Reiniciar
+
+> Retrying in
+< Reintentando en
+
+> Rows
+< Filas
+
+> Save
+< Guardar
+
+> Screens
+< Pantallas
+
+> Scroll Lock: half duplex
+< Bloq Despl: semidúplex
+
+> Server
+< Servidor
+
+> Server address
+< Dirección del servidor
+
+> Server:
+< Servidor:
+
+> Settings
+< Ajustes
+
+> Settings for this computer
+< Ajustes de este equipo
+
+> Share the clipboard
+< Compartir el portapapeles
+
+> Share this computer's keyboard and mouse
+< Comparte el teclado y el ratón de este equipo
+
+> Show
+< Mostrar
+
+> Signature
+< Firma
+
+> Slow down reconnection attempts after 5 minutes
+< Espaciar los reintentos de conexión tras 5 minutos
+
+> Start
+< Iniciar
+
+> Start the core when the app opens
+< Iniciar el núcleo al abrir la aplicación
+
+> Starting…
+< Iniciando…
+
+> Stop
+< Detener
+
+> Stopping…
+< Deteniendo…
+
+> Switch delay (ms)
+< Retraso al cambiar (ms)
+
+> Switch on double tap (ms)
+< Cambiar con doble toque (ms)
+
+> Switch only from corners
+< Cambiar solo desde las esquinas
+
+> Takes effect the next time the app starts
+< Se aplica la próxima vez que se abra la aplicación
+
+> That name is already in use
+< Ese nombre ya está en uso
+
+> The computer name is not valid
+< El nombre del equipo no es válido
+
+> The computer whose keyboard and mouse you want to use
+< El equipo cuyo teclado y ratón quieres usar
+
+> The core process stopped unexpectedly
+< El núcleo se detuvo de forma inesperada
+
+> The screen layout is full
+< La cuadrícula de pantallas está llena
+
+> The server refused this computer
+< El servidor rechazó este equipo
+
+> This computer
+< Este equipo
+
+> This computer will follow the server's keyboard and mouse
+< Este equipo seguirá el teclado y el ratón del servidor
+
+> This is the first connection with this computer. Check that this signature matches the one shown on the other computer, on its home page.
+< Es la primera conexión con este equipo. Comprueba que esta firma coincide con la que muestra el otro equipo en su página de inicio.
+
+> Trust
+< Confiar
+
+> Trust this client?
+< ¿Confiar en este cliente?
+
+> Trust this server?
+< ¿Confiar en este servidor?
+
+> Trusted clients
+< Clientes de confianza
+
+> Trusted computers
+< Equipos de confianza
+
+> Trusted servers
+< Servidores de confianza
+
+> Unknown computer
+< Equipo desconocido
+
+> Use an external configuration file
+< Usar un archivo de configuración externo
+
+> Use another computer's keyboard and mouse
+< Usa el teclado y el ratón de otro equipo
+
+> Use the server's keyboard layout
+< Usar la distribución de teclado del servidor
+
+> Vertical scroll speed
+< Velocidad del desplazamiento vertical
+
+> Waiting for clients
+< Esperando clientes
+
+> Weak X11 focus
+< Foco débil en X11
+
+> What the core is doing, newest at the bottom
+< Lo que hace el núcleo; lo más reciente, abajo
+
+> Write the log to a file
+< Guardar el registro en un archivo
+
+> XTest is Xinerama unaware
+< XTest no reconoce Xinerama
+
+> a computer with this name is already connected
+< ya hay un equipo conectado con este nombre
+
+> exit code
+< código de salida
+
+> line
+< línea
+
+> none
+< ninguno
+
+> port
+< puerto
+
+> protocol error
+< error de protocolo
+
+> seconds
+< segundos
+
+> the server does not know this computer: add it to the server's screen layout
+< el servidor no conoce este equipo: añádelo a las pantallas del servidor
+
+> the versions are not compatible
+< las versiones no son compatibles
+
+> this computer
+< este equipo
+
+> tried to connect, but it is not in the screen layout. Add it?
+< intentó conectarse, pero no está en la configuración de pantallas. ¿Añadirlo?
+
+> Top left
+< Arriba a la izquierda
+
+> Top right
+< Arriba a la derecha
+
+> Bottom left
+< Abajo a la izquierda
+
+> Bottom right
+< Abajo a la derecha

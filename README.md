@@ -1,187 +1,168 @@
-# Deskflow in Rust
+# deskrust-remote
 
-Rewrite of Deskflow in Rust, one crate at a time. The C++ tree stays the
-shipping product and the reference specification until each Rust part
-reaches parity.
+**Share one keyboard and mouse between several computers, written in Rust.**
 
-## Rules
+Move the pointer off the edge of one screen and it appears on the next
+computer; type, scroll and copy-paste there as if it were the same machine.
+deskrust-remote is a Rust rewrite inspired by and derived from
+[Deskflow](https://github.com/deskflow/deskflow), and it speaks the same
+network protocol, so it works with Deskflow, Barrier, Input Leap and
+Synergy 1 computers on your local network. There is no cloud service and no
+account: computers talk to each other directly, encrypted with TLS.
 
-- **No C or C++ code**: no `-sys` crates that compile C, no `build.rs` that
-  compiles C, no linking against C libraries (OpenSSL, libei, libportal,
-  libX11, Qt).
-- **No `unsafe`**, with one exception: `crates/deskrust-platform/src/mswin/sys.rs`,
-  the Windows system calls. The workspace denies `unsafe_code`; that file
-  alone allows it, and each block there says why the call is sound.
-- **MSRV 1.87**: the floor of the pure-Rust crypto stack. Debian 13 ships
-  1.85, so its packages are built with a rustup toolchain; the other distros
-  in the CI matrix ship 1.87 or newer. `deskrust-protocol` and
-  `deskrust-config` alone still build with 1.85. Clippy's `incompatible_msrv`
-  lint enforces it.
-- **Compatibility**: the wire protocol must stay byte-for-byte compatible with
-  Deskflow, Barrier, Input Leap and Synergy 1, and the settings files must be
-  the ones the current GUI writes.
+<p align="center">
+  <img src="docs/screenshots/home-server.png" width="720" alt="Home page of the server: connected, one computer connected, encrypted with TLS 1.3, and this computer's signature as a QR code">
+</p>
 
-The operating system boundary is the one exception to "no C API": Windows and
-macOS only expose input injection, hooks and the clipboard through their
-system APIs. On Windows those calls go through `windows-sys` (Rust
-declarations and import libraries, no C code), all in `mswin/sys.rs`. On
-Linux and the BSDs the protocols are spoken directly in Rust (X11 via
-`x11rb`, libei via `reis`, portals via `zbus`/`ashpd`), with no C library
-involved.
+> **Status: early.** The core, the network protocol, TLS and the window work
+> and are tested on Linux. Several platform backends have not been run on
+> real hardware yet; see [Platform status](#platform-status) before relying on it.
 
-The GUI is the second exception: drawing a window needs the system's
-graphics stack. `eframe` (egui) compiles no C, but at run time it loads the
-system's OpenGL/EGL and, on Linux, `libxkbcommon`, `libwayland-client` or
-`libX11` with `dlopen`, as every toolkit does. The core (`deskrust-remote-core`)
-does not use them.
+## Features
 
-## Crates
+- **Server or client in one click.** The server shares its keyboard and
+  mouse; clients follow it.
+- **Screen layout editor.** Drag computers on a grid; neighbours are linked
+  across that edge. Aliases, modifier-key remapping and switch corners per
+  computer, and hotkeys for the server.
+- **Encrypted by default.** TLS 1.2/1.3 with certificate pinning. Every
+  computer has a **signature** (its certificate fingerprint), shown as a QR
+  code and a short code; the first connection asks you to compare it with the
+  one on the other computer.
+- **Clipboard sharing** (text and HTML).
+- **Adapts to the window**: sidebar, icon rail or bottom tabs depending on
+  the width; light and dark themes that follow the system.
+- **Languages**: English (default), Español, Português, Français, Deutsch.
+- **Tray icon** on Linux, the BSDs, Windows and macOS.
+- **Imports Deskflow settings** on first start (copied, never moved).
 
-| Crate | Contents | Status |
-|---|---|---|
-| `deskrust-protocol` | Framing, handshake, messages 1.0–1.8, clipboard chunks, key names. No I/O, no dependencies. | done |
-| `deskrust-config` | QSettings INI reader, typed `Deskflow.conf`, server layout and hotkey rule parser. | done |
-| `deskrust-net` | TLS (rustls + pure-Rust crypto), certificate generation, fingerprint database, client/server connections. | done |
-| `deskrust-ipc` | Line protocol between the GUI, the core and the daemon: Unix socket or named pipe, as `QLocalServer` places them. | done |
-| `deskrust-client` | Client session: handshake, keep-alive, input replay, clipboard, reconnection. | done |
-| `deskrust-server` | Server: screen switching, jump zones, switch delay and double tap, corners, locking, clipboard ownership, hotkey rules; TLS listener and per-client sessions. | done |
-| `deskrust-platform` | Screen backends (below) and the shared keyboard logic. | X11 and Windows done, Wayland done but not tried live, macOS missing |
-| `deskrust-remote-core` | The `deskrust-remote-core` binary the GUI starts: `server` or `client`, IPC, logging. | done |
-| `deskrust-gui` | The `deskflow` window (egui): mode, computer name, server address, start/stop, status over IPC, log, screen layout editor, settings, trust dialogs, tray icon, English and Spanish. | done; **not yet opened on a real desktop** |
+## Screenshots
 
-Not started: the GUI (still the Qt one, which drives this core through IPC),
-the Windows daemon/service, and macOS.
+| Server with a client connected | Narrow window |
+|---|---|
+| ![Server home page](docs/screenshots/home-server.png) | ![The same page in a narrow window, with bottom tabs](docs/screenshots/narrow.png) |
 
-## Platform backends
+| Screen layout | First connection: compare the signature |
+|---|---|
+| ![Screen layout editor with two computers](docs/screenshots/screens.png) | ![Trust dialog with the server's signature as a QR code](docs/screenshots/trust.png) |
 
-| Backend | Client (inject) | Server (capture) | Tested |
+| Client | Settings |
+|---|---|
+| ![Client home page, connected](docs/screenshots/home-client.png) | ![Settings page](docs/screenshots/settings.png) |
+
+The screenshots were taken on Linux (Wayland) with a server and a client on
+one machine (`127.0.0.1`), the core in `--dry-run` mode.
+
+## Platform status
+
+| Platform | Client (follows the server) | Server (shares its input) | Tested |
 |---|---|---|---|
-| X11 (`x11`) | XTEST, XFIXES selections | XInput2 raw motion, grabs | live, against an Xwayland server |
-| Wayland (`ei`, `ei_capture`) | libei sender via the RemoteDesktop portal | libei receiver via the InputCapture portal | client against a fake compositor in tests; neither side tried on a real desktop yet |
-| Windows (`mswin`) | `SendInput`, layout-aware keys, Unicode fallback | low-level hooks, hidden parked cursor | compiles for x64 and ARM64; the logic (`win_keys`) is unit tested on every platform; **not yet run on Windows** |
-| macOS | — | — | — |
+| Linux, X11 | XTEST | XInput2 | yes, live |
+| Linux, Wayland | libei via the RemoteDesktop portal | libei via the InputCapture portal | against a fake compositor only |
+| Windows (x64, ARM64) | `SendInput` | low-level hooks | builds; **not yet run on Windows** |
+| macOS | in progress | in progress | — |
+| FreeBSD and other BSDs | X11 path | X11 path | not yet built |
 
-### Windows
+The window itself runs on Linux (X11 and Wayland), Windows and macOS; it was
+tested on Linux (Wayland).
 
-- `win_keys` holds everything that needs no system call, ported from
-  `MSWindowsKeyState`, `MSWindowsHook`, `MSWindowsDesks` and the clipboard
-  converters: the virtual-key table, the key map built from a layout, key
-  translation and modifier state for the hook, mouse buttons, wheel and
-  coordinates, `CF_UNICODETEXT` and CF_HTML. Tests run it against fake US
-  and German layouts.
-- `mswin` is the backend: one thread with a hidden window (clipboard and
-  display notifications) and, on a server, the low-level hooks.
-- The client types characters its layout lacks with `KEYEVENTF_UNICODE`; the
-  C++ client drops them.
-- Missing compared to C++: the secure desktop (UAC prompts, logon screen)
-  and Ctrl+Alt+Del, which need the daemon running as a service; the
-  screensaver; switching the client's keyboard layout to the server's;
-  hotkeys while the cursor is on the server; bitmaps on the clipboard.
+## Install from source
 
-## TLS
-
-Same model as the C++ `SecureSocket`: self-signed certificates, peers
-identified by the SHA-256 fingerprint of their certificate, stored as
-`v2:sha256:<hex>` lines in `tls/trusted-servers` and `tls/trusted-clients`.
-
-- Crypto: `rustls` with the `rustls-rustcrypto` provider, so no C or assembly
-  (`ring`, `aws-lc-rs`, OpenSSL). That provider is a pre-release and has not
-  had an independent audit; the protocol logic is rustls's own.
-- TLS 1.2 and 1.3. The client always presents its certificate; the server
-  either does not ask (`Encrypted`) or requires one and checks it
-  (`PeerAuth`), as with the C++ "check peer fingerprints" setting.
-- New identities are ECDSA P-256 (CN `Deskflow`, 365 days, key and
-  certificate in one PEM, written with mode 0600). Existing RSA
-  `deskflow.pem` files made by the C++ version load unchanged and keep their
-  fingerprint, so already-trusted computers stay trusted.
-- An unknown peer fails with `NetError::UntrustedPeer { fingerprint }`, which
-  the GUI shows to the user. A trust file that exists but holds no valid
-  fingerprint is an error, as in C++.
-- Checked against OpenSSL 3.5 in both directions (TLS 1.2 and 1.3), with RSA
-  and ECDSA certificates and mandatory client certificates.
-
-## GUI (`deskrust-gui`)
-
-The `deskflow` binary replaces the Qt GUI. It reads and writes the same
-`Deskflow.conf` (through `deskrust_config::editor`, which escapes keys and
-values as `QSettings` does and keeps lines it does not touch), writes the
-server layout file as the Qt GUI does, and starts `deskrust-remote-core` from its
-own folder (or `PATH`), stopping it with the IPC `stop` command.
-
-- **Main window**: server or client, computer name (renaming it renames the
-  server's cell in the layout), server address, this computer's IP address
-  and certificate fingerprint, start/stop/restart, connection state, TLS
-  version, connected clients, the core's log.
-- **Screens**: the grid stored in `[internalConfig]`; drag to move, add,
-  rename, remove, aliases, modifier remapping, corners, half-duplex fixes,
-  grid size, and the `options` section (hotkeys) as text, checked with the
-  core's own parser before saving. An external layout file can be used
-  instead.
-- **Settings**: language, start the core with the GUI, close to the tray,
-  log level and file, port, interface, TLS, fingerprint checks, protocol,
-  server options, client scrolling, trusted computers (forget), new
-  certificate (the old one is kept as `.pem.old`).
-- **Dialogs**: trust a new server or client (fingerprint and its picture);
-  add a computer that tried to connect but is not in the layout; refusals
-  and missing keyboard layouts.
-- **Tray**: StatusNotifierItem over D-Bus (`ksni`) on Linux and the BSDs,
-  `tray-icon` on Windows and macOS. Closing the window minimises it while a
-  tray icon exists (`gui/closeToTray`); "Quit" in the tray stops the core.
-  On GNOME the tray needs the AppIndicator extension; without a tray, closing
-  quits.
-- **Language**: Spanish when `core/language` starts with `es` or, if it is
-  empty, when the system language does; English otherwise.
-
-Not ported from the Qt GUI: the update check, the Windows daemon mode
-(`core/processMode`), enter/exit commands, and the hotkey editor dialog (the
-hotkeys are edited as text). Hotkeys the Qt GUI keeps in
-`internalConfig/hotkeys` are carried over through the layout file's options
-section, not that list.
-
-Fixed in the Rust port while writing the GUI: the core read the
-"slow down reconnection" setting as `client/dynamicConnectionRetry`, but the
-Qt GUI stores `client/dynamicConnectionInterval`. Both are read now, and the
-Rust GUI writes the Qt key.
-
-## Build
+You need Rust 1.87 or newer (`rustup` is the easiest way to get it).
 
 ```sh
-cd rust
-cargo test --workspace
-cargo clippy --workspace --all-targets
-cargo clippy --workspace --all-targets --target x86_64-pc-windows-gnu
-cargo run -p deskrust-config --example check-config  # reads your real config
-cargo run -p deskrust-net --example cert-fingerprint -- PATH/tls/deskflow.pem
-cargo run -p deskrust-remote-core -- client --dry-run       # prints what a server sends
-cargo run -p deskrust-gui                            # the window (builds deskrust-remote-core too with --workspace)
+git clone https://github.com/Riki1200/deskrust-remote.git
+cd deskrust-remote
+cargo build --release
+./target/release/deskrust-remote
 ```
 
-`deskrust-remote-core server` and `deskrust-remote-core client` read the same
-`Deskflow.conf` (and, for the server, the layout file) as the C++ core.
+Both programs end up in `target/release/`: `deskrust-remote` (the window)
+and `deskrust-remote-core` (the background process the window starts). Keep
+them in the same folder.
 
-## Bugs found in the C++ while porting
+On Linux the window needs the usual desktop libraries at run time (OpenGL or
+EGL, and `libxkbcommon`, `libwayland-client` or `libX11`); every desktop
+distribution has them.
 
-The Rust code does not reproduce these. Each one is covered by a test.
+## Use
 
-| C++ location | Bug | Rust behaviour |
-|---|---|---|
-| `server/Config.cpp` `isValidComputerName` | Loop condition `b == name.size()` is false on entry, so every non-empty name is accepted. | GUI rule `[A-Za-z0-9_.-]{1,255}`. |
-| `server/Config.cpp` `readSectionOptions` | Looks for `mousepress` instead of `mousebutton` and skips `connect`, so those rules are silently ignored. | Both are read. |
-| `server/Config.cpp` `readSectionOptions` | Global options from the settings are only applied if the file has an options section. | Always applied. |
-| `server/InputFilter.cpp` | `switchToNextScreen()` is written with `()`, which the parser rejects. | Written without, both accepted. |
-| `server/Config.cpp` `parseNameWithArgs` | `right junk = x` drops a character instead of failing. | Error `expected =`. |
-| `server/Config.cpp` `parseInterval` | `strtod` accepts `nan`, which passes every range check. | Rejected. |
-| `server/Config.cpp` `parseMouse` | Buttons are truncated to 8 bits (`257` becomes `1`). | Values above 255 rejected. |
-| `deskflow/ProtocolUtil.cpp` `vreadf` | The string length limit checks the format width (always 0), not the received length. | Received length checked. |
-| `deskflow/ProtocolTypes.h` | The `DSOP` example shows a count of 2 for 4 values; the code writes 4. | Follows the code. |
-| `server/Server.cpp` `getNeighbor` | `for (;;)` over linked screens with no cycle check: a ring of screens none of which is connected hangs the server (its own comment says it should stop). | Gives up after 64 hops. |
+1. On the computer whose keyboard and mouse you want to share, choose
+   **Server**, open **Screens** and put the other computers where they are on
+   your desk.
+2. On each other computer choose **Client**, type the server's address
+   (shown on the server's home page) and press **Start**.
+3. The first time, each side shows the other's **signature**. Check that the
+   QR code or the short code matches what the other computer shows on its
+   home page, then press **Trust**.
 
-Found by reading the Windows code; not yet reproduced on a Windows machine.
-The Rust side of the first and the last is unit tested; the second is a
-system call, checked against the API documentation only.
+The settings live in `~/.config/deskrust-remote/` on Linux,
+`%APPDATA%\deskrust-remote\` on Windows and
+`~/Library/Application Support/deskrust-remote/` on macOS, in the same INI
+format as Deskflow's.
 
-| C++ location | Bug | Rust behaviour |
-|---|---|---|
-| `platform/MSWindowsDesks.cpp` `deskMouseMove` | Absolute moves are scaled to the primary monitor only and cast to `DWORD`, so a monitor left of or above the primary (negative coordinates) gets wrong positions. | `MOUSEEVENTF_VIRTUALDESK`, scaled to the whole desktop, clamped. |
-| `platform/MSWindowsDesks.cpp` `deskMouseRelativeMove` | `SPI_SETMOUSESPEED` takes the speed as the pointer argument; the C++ passes a pointer to it. Relative moves then keep the user's pointer speed instead of 1:1. | Speed 10 (1:1) set and restored. |
-| `platform/MSWindowsHook.cpp`, `MSWindowsDesks.cpp` | Horizontal wheel deltas are passed through as Windows reports them (positive = right), while X11 and macOS use positive = left, so horizontal scrolling between Windows and the others is reversed. | Sign flipped on Windows, both ways. |
+## Languages
+
+English is the default. Pick another one in **Settings → Language**. Each
+language is a plain text file in
+[`crates/deskrust-gui/locales/`](crates/deskrust-gui/locales): a line with
+the English text (`> …`) followed by its translation (`< …`). To add one,
+copy a file, translate it and add it to the list in
+[`i18n.rs`](crates/deskrust-gui/src/i18n.rs). A test fails if any text of the
+interface is missing from any language.
+
+## How it is built
+
+- **All Rust.** No C or C++ is compiled: no `-sys` crates that build C, no
+  OpenSSL, no Qt. X11, Wayland portals and libei are spoken in Rust
+  (`x11rb`, `zbus`, `reis`). TLS uses `rustls` with the pure-Rust
+  `rustls-rustcrypto` provider. The exceptions are the operating system
+  itself: the Windows and macOS input APIs, and the graphics libraries the
+  window loads at run time.
+- **No `unsafe`** except in the one file that calls the Windows APIs.
+- **Same protocol** as Deskflow, byte for byte, with tests against the
+  documented messages.
+
+| Crate | What it does |
+|---|---|
+| `deskrust-protocol` | Messages, framing, handshake (protocol 1.0 to 1.8) |
+| `deskrust-config` | Settings file, screen layout, hotkey rules |
+| `deskrust-net` | TCP and TLS, certificates, trusted signatures |
+| `deskrust-ipc` | Local link between the window and the core |
+| `deskrust-client`, `deskrust-server` | The two sides of a session |
+| `deskrust-platform` | Input capture and injection, clipboard, per system |
+| `deskrust-core` | `deskrust-remote-core`, the background process |
+| `deskrust-gui` | `deskrust-remote`, the window |
+
+[`docs/PORTING.md`](docs/PORTING.md) has the details of the port, including
+the bugs found in the C++ code along the way.
+
+```sh
+cargo test --workspace
+cargo clippy --workspace --all-targets
+```
+
+## Security notes
+
+- The TLS crypto provider (`rustls-rustcrypto`) is a pre-release and has
+  not had an independent audit. The TLS protocol itself is `rustls`.
+- The trust button of the first-connection dialog only becomes clickable
+  after a moment, so a click meant for something else cannot accept a
+  computer by accident.
+- Only use it on networks you trust; anyone who can reach the server's port
+  can ask to connect (you still have to accept their signature).
+
+## License and credits
+
+deskrust-remote is free software under the **GNU General Public License,
+version 2 only** ([`LICENSE`](LICENSE)), the license of the project it
+derives from.
+
+It is a rewrite of [Deskflow](https://github.com/deskflow/deskflow), which
+itself continues Synergy by Symless and Chris Schoeneman, and follows its
+behaviour, protocol and settings closely. deskrust-remote is an independent
+project and is not affiliated with or endorsed by Deskflow or Symless.
+
+The interface uses the [Inter](https://rsms.me/inter/) font by Rasmus
+Andersson, under the SIL Open Font License 1.1
+([`crates/deskrust-gui/assets/fonts/Inter-OFL.txt`](crates/deskrust-gui/assets/fonts/Inter-OFL.txt)).

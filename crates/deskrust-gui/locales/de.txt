@@ -1,0 +1,422 @@
+# German (Deutsch) translation of deskrust-remote.
+# Each entry: a line "> English text", then "< translation".
+
+> Add
+< Hinzufügen
+
+> Aliases (comma separated)
+< Aliasse (durch Kommas getrennt)
+
+> Allow locking the cursor to a screen
+< Sperren des Zeigers auf einem Bildschirm erlauben
+
+> Ask before trusting a new computer
+< Vor dem Vertrauen in einen neuen Computer fragen
+
+> Cancel
+< Abbrechen
+
+> Cannot save the settings
+< Die Einstellungen können nicht gespeichert werden
+
+> Cannot start the core
+< Der Kern kann nicht gestartet werden
+
+> Caps Lock: half duplex
+< Feststelltaste: Halbduplex
+
+> Certificates this computer accepts without asking
+< Zertifikate, die dieser Computer ohne Nachfrage akzeptiert
+
+> Changes are applied by restarting the core.
+< Änderungen werden durch einen Neustart des Kerns übernommen.
+
+> Choose the screens in the file below; the grid is not used.
+< Die Bildschirme stammen aus der Datei unten; das Raster wird nicht verwendet.
+
+> Clear
+< Leeren
+
+> Client
+< Client
+
+> Columns
+< Spalten
+
+> Computer name
+< Computername
+
+> Computers connected:
+< Verbundene Computer:
+
+> Computers using this keyboard and mouse right now
+< Computer, die gerade diese Tastatur und Maus verwenden
+
+> Configure screens…
+< Bildschirme einrichten…
+
+> Connected
+< Verbunden
+
+> Connected computers
+< Verbundene Computer
+
+> Connecting…
+< Verbinde…
+
+> Copy
+< Kopieren
+
+> Copy full signature
+< Vollständige Signatur kopieren
+
+> Corner size
+< Eckengröße
+
+> Create a new certificate
+< Neues Zertifikat erstellen
+
+> Disconnected
+< Getrennt
+
+> Dismiss
+< Ausblenden
+
+> Do not trust
+< Nicht vertrauen
+
+> Drag a computer to move it. Computers next to each other are linked: the cursor goes from one to the other across that edge.
+< Ziehen Sie einen Computer, um ihn zu verschieben. Benachbarte Computer sind verbunden: Der Zeiger wechselt über diesen Rand von einem zum anderen.
+
+> Encrypt connections (TLS)
+< Verbindungen verschlüsseln (TLS)
+
+> Encrypted with
+< Verschlüsselt mit
+
+> Enter the server address first
+< Geben Sie zuerst die Serveradresse ein
+
+> Error in the configuration
+< Fehler in der Konfiguration
+
+> Every computer that trusts this one will ask again.
+< Jeder Computer, der diesem vertraut, fragt erneut nach.
+
+> Fixes
+< Korrekturen
+
+> Forget
+< Vergessen
+
+> Full signature
+< Vollständige Signatur
+
+> General
+< Allgemein
+
+> Heartbeat (ms)
+< Herzschlag (ms)
+
+> Home
+< Start
+
+> Horizontal scroll speed
+< Geschwindigkeit des horizontalen Scrollens
+
+> Host name or IP address of the server
+< Hostname oder IP-Adresse des Servers
+
+> Hotkeys and options
+< Tastenkürzel und Optionen
+
+> IP address of this computer
+< IP-Adresse dieses Computers
+
+> Ignore
+< Ignorieren
+
+> Interface (empty: all)
+< Schnittstelle (leer: alle)
+
+> Invert horizontal scrolling
+< Horizontales Scrollen umkehren
+
+> Invert vertical scrolling
+< Vertikales Scrollen umkehren
+
+> Keep running in the tray when the window is closed
+< Beim Schließen des Fensters im Infobereich weiterlaufen
+
+> Keep the window in front (Windows)
+< Fenster im Vordergrund halten (Windows)
+
+> Keyboard layouts missing on this computer
+< Auf diesem Computer fehlende Tastaturbelegungen
+
+> Language
+< Sprache
+
+> Layout
+< Anordnung
+
+> Lines for the server's options section, e.g. keystroke(Control+Alt+Left) = switchInDirection(left)
+< Zeilen für den Optionsabschnitt des Servers, z. B. keystroke(Control+Alt+Left) = switchInDirection(left)
+
+> Lock the cursor to the screen by default
+< Zeiger standardmäßig auf dem Bildschirm sperren
+
+> Log
+< Protokoll
+
+> Log level
+< Protokollstufe
+
+> Mode
+< Modus
+
+> Modifier keys
+< Sondertasten
+
+> Name
+< Name
+
+> Network and security
+< Netzwerk und Sicherheit
+
+> New computer
+< Neuer Computer
+
+> No computers connected yet
+< Noch keine Computer verbunden
+
+> Not encrypted
+< Unverschlüsselt
+
+> Not running
+< Gestoppt
+
+> Nothing yet
+< Noch nichts
+
+> Num Lock: half duplex
+< Num-Taste: Halbduplex
+
+> Other computers show this signature before trusting this one
+< Andere Computer zeigen diese Signatur, bevor sie diesem vertrauen
+
+> Other computers will use this keyboard and mouse
+< Andere Computer verwenden diese Tastatur und Maus
+
+> Port
+< Port
+
+> Protocol
+< Protokoll
+
+> Quit
+< Beenden
+
+> Ready to start
+< Bereit zum Start
+
+> Relative mouse moves
+< Relative Mausbewegungen
+
+> Remove
+< Entfernen
+
+> Restart
+< Neu starten
+
+> Retrying in
+< Neuer Versuch in
+
+> Rows
+< Zeilen
+
+> Save
+< Speichern
+
+> Screens
+< Bildschirme
+
+> Scroll Lock: half duplex
+< Rollen-Taste: Halbduplex
+
+> Server
+< Server
+
+> Server address
+< Serveradresse
+
+> Server:
+< Server:
+
+> Settings
+< Einstellungen
+
+> Settings for this computer
+< Einstellungen für diesen Computer
+
+> Share the clipboard
+< Zwischenablage teilen
+
+> Share this computer's keyboard and mouse
+< Teilt Tastatur und Maus dieses Computers
+
+> Show
+< Anzeigen
+
+> Signature
+< Signatur
+
+> Slow down reconnection attempts after 5 minutes
+< Neue Verbindungsversuche nach 5 Minuten verlangsamen
+
+> Start
+< Starten
+
+> Start the core when the app opens
+< Kern beim Öffnen der App starten
+
+> Starting…
+< Startet…
+
+> Stop
+< Stoppen
+
+> Stopping…
+< Stoppt…
+
+> Switch delay (ms)
+< Umschaltverzögerung (ms)
+
+> Switch on double tap (ms)
+< Bei Doppeltippen wechseln (ms)
+
+> Switch only from corners
+< Nur aus den Ecken wechseln
+
+> Takes effect the next time the app starts
+< Wirkt beim nächsten Start der App
+
+> That name is already in use
+< Dieser Name wird bereits verwendet
+
+> The computer name is not valid
+< Der Computername ist ungültig
+
+> The computer whose keyboard and mouse you want to use
+< Der Computer, dessen Tastatur und Maus Sie verwenden möchten
+
+> The core process stopped unexpectedly
+< Der Kern wurde unerwartet beendet
+
+> The screen layout is full
+< Das Bildschirmraster ist voll
+
+> The server refused this computer
+< Der Server hat diesen Computer abgelehnt
+
+> This computer
+< Dieser Computer
+
+> This computer will follow the server's keyboard and mouse
+< Dieser Computer folgt Tastatur und Maus des Servers
+
+> This is the first connection with this computer. Check that this signature matches the one shown on the other computer, on its home page.
+< Dies ist die erste Verbindung mit diesem Computer. Prüfen Sie, ob diese Signatur mit der auf der Startseite des anderen Computers übereinstimmt.
+
+> Trust
+< Vertrauen
+
+> Trust this client?
+< Diesem Client vertrauen?
+
+> Trust this server?
+< Diesem Server vertrauen?
+
+> Trusted clients
+< Vertrauenswürdige Clients
+
+> Trusted computers
+< Vertrauenswürdige Computer
+
+> Trusted servers
+< Vertrauenswürdige Server
+
+> Unknown computer
+< Unbekannter Computer
+
+> Use an external configuration file
+< Externe Konfigurationsdatei verwenden
+
+> Use another computer's keyboard and mouse
+< Verwendet Tastatur und Maus eines anderen Computers
+
+> Use the server's keyboard layout
+< Tastaturbelegung des Servers verwenden
+
+> Vertical scroll speed
+< Geschwindigkeit des vertikalen Scrollens
+
+> Waiting for clients
+< Warte auf Clients
+
+> Weak X11 focus
+< Schwacher X11-Fokus
+
+> What the core is doing, newest at the bottom
+< Was der Kern tut; das Neueste unten
+
+> Write the log to a file
+< Protokoll in eine Datei schreiben
+
+> XTest is Xinerama unaware
+< XTest kennt Xinerama nicht
+
+> a computer with this name is already connected
+< ein Computer mit diesem Namen ist bereits verbunden
+
+> exit code
+< Exitcode
+
+> line
+< Zeile
+
+> none
+< keine
+
+> port
+< Port
+
+> protocol error
+< Protokollfehler
+
+> seconds
+< Sekunden
+
+> the server does not know this computer: add it to the server's screen layout
+< der Server kennt diesen Computer nicht: Fügen Sie ihn den Bildschirmen des Servers hinzu
+
+> the versions are not compatible
+< die Versionen sind nicht kompatibel
+
+> this computer
+< dieser Computer
+
+> tried to connect, but it is not in the screen layout. Add it?
+< hat versucht, sich zu verbinden, ist aber nicht im Bildschirmraster. Hinzufügen?
+
+> Top left
+< Oben links
+
+> Top right
+< Oben rechts
+
+> Bottom left
+< Unten links
+
+> Bottom right
+< Unten rechts
