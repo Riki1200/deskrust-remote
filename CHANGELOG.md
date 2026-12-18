@@ -10,6 +10,8 @@ Follows a change of network.
   client whose address went away. The home page shows the new IP address
   within two seconds. All of it asks the operating system only and sends
   nothing.
+- Releases are tagged by themselves: when CI passes on `main` with a new
+  version in `Cargo.toml`, the tag and the release are made automatically.
 
 ## v0.1.2 — 2026-12-18
 

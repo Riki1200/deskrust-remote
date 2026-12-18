@@ -1,14 +1,23 @@
 name: Release
 
+# Normally started by tag.yml once CI passes on main with a version that
+# has no tag yet. Pushing a tag by hand still works too.
 on:
   push:
     tags: ['v*']
+  workflow_call:
+    inputs:
+      tag:
+        description: The tag to build and publish, e.g. v0.1.3
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 env:
   CARGO_TERM_COLOR: always
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   build:
@@ -29,6 +38,8 @@ jobs:
           - { target: x86_64-apple-darwin, os: macos-latest, kind: macos }
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -43,7 +54,7 @@ jobs:
       - name: Name the files
         shell: bash
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          version="${TAG#v}"
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "NAME=deskrust-remote-$version-${{ matrix.target }}" >> "$GITHUB_ENV"
           mkdir -p dist
@@ -118,6 +129,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -128,11 +141,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          notes="$(awk -v v="## ${GITHUB_REF_NAME}" '$0 ~ "^## " {p = ($0 ~ "^"v)} p' CHANGELOG.md)"
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          notes="$(awk -v v="## ${TAG}" '$0 ~ "^## " {p = ($0 ~ "^"v)} p' CHANGELOG.md)"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
           else
-            gh release create "$GITHUB_REF_NAME" dist/* \
-              --title "DeskRust Remote ${GITHUB_REF_NAME#v}" \
+            gh release create "$TAG" dist/* \
+              --title "DeskRust Remote ${TAG#v}" \
               --notes "${notes:-See CHANGELOG.md}" --prerelease
           fi

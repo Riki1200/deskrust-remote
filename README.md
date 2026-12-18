@@ -84,8 +84,11 @@ Each [release](https://github.com/Riki1200/deskrust-remote/releases) has:
 
 Builds and tests run on every push for Linux, Windows and macOS, and in
 Debian 13, Ubuntu 24.04, Fedora, openSUSE Tumbleweed and Arch Linux
-containers ([`ci.yml`](.github/workflows/ci.yml)); pushing a `v*` tag builds
-and publishes a release ([`release.yml`](.github/workflows/release.yml)).
+containers ([`ci.yml`](.github/workflows/ci.yml)). When CI passes on `main`
+with a version in `Cargo.toml` that has no tag yet, the tag is created and
+the release built and published ([`tag.yml`](.github/workflows/tag.yml),
+[`release.yml`](.github/workflows/release.yml)). To release, raise the
+version and add its `## v<version>` section to `CHANGELOG.md`.
 
 ## Install from source
 

@@ -1,0 +1,73 @@
+name: Tag
+
+# When CI passes on a push to main, tag the version in Cargo.toml (v0.1.3)
+# if it has no tag yet, and publish its release. A push that does not
+# change the version makes no release, so documentation fixes do not
+# publish the same binaries again.
+#
+# To release: raise `version` in Cargo.toml and add a `## v<version>`
+# section to CHANGELOG.md (its text becomes the release notes), then push.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tag
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    name: Tag the new version
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - id: tag
+        name: Create the tag if it is missing
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          version="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -1)"
+          if [ -z "$version" ]; then
+            echo "::error::no version in Cargo.toml"
+            exit 1
+          fi
+          tag="v$version"
+          git fetch --tags --force --quiet
+          if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+            echo "$tag already exists: nothing to release."
+            exit 0
+          fi
+          if ! grep -q "^## $tag\b" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## $tag' section for the release notes"
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" -m "DeskRust Remote $version" "$SHA"
+          git push origin "refs/tags/$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Tagged $SHA as $tag."
+
+  # A tag pushed with the workflow's own token starts no other workflow,
+  # so the release is called from here.
+  release:
+    name: Release
+    needs: tag
+    if: needs.tag.outputs.tag != ''
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.tag.outputs.tag }}
+    permissions:
+      contents: write
