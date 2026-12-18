@@ -23,8 +23,10 @@ jobs:
           - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm, kind: linux }
           - { target: x86_64-pc-windows-msvc, os: windows-latest, kind: windows }
           - { target: aarch64-pc-windows-msvc, os: windows-11-arm, kind: windows, experimental: true }
-          - { target: aarch64-apple-darwin, os: macos-14, kind: macos }
-          - { target: x86_64-apple-darwin, os: macos-13, kind: macos }
+          # Both macOS builds on the current Apple Silicon runner: it
+          # compiles for Intel too (the older macos-13/14 runners are gone).
+          - { target: aarch64-apple-darwin, os: macos-latest, kind: macos }
+          - { target: x86_64-apple-darwin, os: macos-latest, kind: macos }
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
