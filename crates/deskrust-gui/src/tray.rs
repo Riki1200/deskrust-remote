@@ -205,7 +205,7 @@ mod imp {
     use super::{Action, icon_rgba};
     use crate::core::Waker;
     use crate::i18n::tr;
-    use deskrust_config::settings::{APP_NAME, DISPLAY_NAME};
+    use deskrust_config::settings::DISPLAY_NAME;
     use std::sync::mpsc::Sender;
     use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
     use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};

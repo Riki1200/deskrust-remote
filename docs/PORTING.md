@@ -9,9 +9,10 @@ reaches parity.
 - **No C or C++ code**: no `-sys` crates that compile C, no `build.rs` that
   compiles C, no linking against C libraries (OpenSSL, libei, libportal,
   libX11, Qt).
-- **No `unsafe`**, with one exception: `crates/deskrust-platform/src/mswin/sys.rs`,
-  the Windows system calls. The workspace denies `unsafe_code`; that file
-  alone allows it, and each block there says why the call is sound.
+- **No `unsafe`**, with two exceptions: `crates/deskrust-platform/src/mswin/sys.rs`
+  and `crates/deskrust-platform/src/macos/sys.rs`, the Windows and macOS
+  system calls. The workspace denies `unsafe_code`; those files alone allow
+  it, and each block there says why the call is sound.
 - **MSRV 1.87**: the floor of the pure-Rust crypto stack. Debian 13 ships
   1.85, so its packages are built with a rustup toolchain; the other distros
   in the CI matrix ship 1.87 or newer. `deskrust-protocol` and
@@ -24,7 +25,9 @@ reaches parity.
 The operating system boundary is the one exception to "no C API": Windows and
 macOS only expose input injection, hooks and the clipboard through their
 system APIs. On Windows those calls go through `windows-sys` (Rust
-declarations and import libraries, no C code), all in `mswin/sys.rs`. On
+declarations and import libraries, no C code), all in `mswin/sys.rs`; on
+macOS through the `objc2-*` crates (Rust declarations generated from Apple's
+headers), all in `macos/sys.rs`. On
 Linux and the BSDs the protocols are spoken directly in Rust (X11 via
 `x11rb`, libei via `reis`, portals via `zbus`/`ashpd`), with no C library
 involved.
@@ -45,12 +48,11 @@ does not use them.
 | `deskrust-ipc` | Line protocol between the GUI, the core and the daemon: Unix socket or named pipe, as `QLocalServer` places them. | done |
 | `deskrust-client` | Client session: handshake, keep-alive, input replay, clipboard, reconnection. | done |
 | `deskrust-server` | Server: screen switching, jump zones, switch delay and double tap, corners, locking, clipboard ownership, hotkey rules; TLS listener and per-client sessions. | done |
-| `deskrust-platform` | Screen backends (below) and the shared keyboard logic. | X11 and Windows done, Wayland done but not tried live, macOS missing |
+| `deskrust-platform` | Screen backends (below) and the shared keyboard logic. | X11, Windows and macOS done, Wayland done; only X11 tried live |
 | `deskrust-remote-core` | The `deskrust-remote-core` binary the GUI starts: `server` or `client`, IPC, logging. | done |
 | `deskrust-gui` | The `deskflow` window (egui): mode, computer name, server address, start/stop, status over IPC, log, screen layout editor, settings, trust dialogs, tray icon, English and Spanish. | done; **not yet opened on a real desktop** |
 
-Not started: the GUI (still the Qt one, which drives this core through IPC),
-the Windows daemon/service, and macOS.
+Not started: the Windows daemon/service.
 
 ## Platform backends
 
@@ -59,7 +61,7 @@ the Windows daemon/service, and macOS.
 | X11 (`x11`) | XTEST, XFIXES selections | XInput2 raw motion, grabs | live, against an Xwayland server |
 | Wayland (`ei`, `ei_capture`) | libei sender via the RemoteDesktop portal | libei receiver via the InputCapture portal | client against a fake compositor in tests; neither side tried on a real desktop yet |
 | Windows (`mswin`) | `SendInput`, layout-aware keys, Unicode fallback | low-level hooks, hidden parked cursor | compiles for x64 and ARM64; the logic (`win_keys`) is unit tested on every platform; **not yet run on Windows** |
-| macOS | — | — | — |
+| macOS (`macos`) | CoreGraphics events; characters as Unicode text, shortcuts as US keys | CoreGraphics event tap, frozen and hidden cursor | compiles for Intel and Apple Silicon; the key tables (`mac_keys`) are unit tested on every platform; **not yet run on a Mac** |
 
 ### Windows
 

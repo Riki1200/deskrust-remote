@@ -71,7 +71,10 @@ pub(crate) async fn open_client_screen(
         )?)),
         #[cfg(not(windows))]
         Session::Windows => Err("Windows support is not built in".into()),
-        Session::MacOs => Err("the Rust core has no macOS backend yet; use the C++ core".into()),
+        #[cfg(target_os = "macos")]
+        Session::MacOs => Ok(Box::new(deskrust_platform::macos::MacScreen::open(events)?)),
+        #[cfg(not(target_os = "macos"))]
+        Session::MacOs => Err("macOS support is not built in".into()),
         Session::Unknown => {
             Err("no graphical session found (neither WAYLAND_DISPLAY nor DISPLAY is set)".into())
         }
@@ -184,7 +187,12 @@ pub(crate) async fn open_server_screen(
         )),
         #[cfg(not(windows))]
         Session::Windows => Err("Windows support is not built in".into()),
-        Session::MacOs => Err("the Rust core has no macOS backend yet; use the C++ core".into()),
+        #[cfg(target_os = "macos")]
+        Session::MacOs => Ok(Box::new(deskrust_platform::macos::MacServerScreen::open(
+            events,
+        )?)),
+        #[cfg(not(target_os = "macos"))]
+        Session::MacOs => Err("macOS support is not built in".into()),
         Session::Unknown => {
             Err("no graphical session found (neither WAYLAND_DISPLAY nor DISPLAY is set)".into())
         }

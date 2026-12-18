@@ -60,7 +60,7 @@ one machine (`127.0.0.1`), the core in `--dry-run` mode.
 | Linux, X11 | XTEST | XInput2 | yes, live |
 | Linux, Wayland | libei via the RemoteDesktop portal | libei via the InputCapture portal | against a fake compositor only |
 | Windows (x64, ARM64) | `SendInput` | low-level hooks | builds; **not yet run on Windows** |
-| macOS | in progress | in progress | — |
+| macOS (Intel, Apple Silicon) | CoreGraphics events | CoreGraphics event tap | builds; **not yet run on a Mac** |
 | FreeBSD and other BSDs | X11 path | X11 path | not yet built |
 
 The window itself runs on Linux (X11 and Wayland), Windows and macOS; it was
@@ -119,7 +119,8 @@ interface is missing from any language.
   `rustls-rustcrypto` provider. The exceptions are the operating system
   itself: the Windows and macOS input APIs, and the graphics libraries the
   window loads at run time.
-- **No `unsafe`** except in the one file that calls the Windows APIs.
+- **No `unsafe`** except in the two files that call the Windows and macOS
+  APIs (`mswin/sys.rs`, `macos/sys.rs`).
 - **Same protocol** as Deskflow, byte for byte, with tests against the
   documented messages.
 

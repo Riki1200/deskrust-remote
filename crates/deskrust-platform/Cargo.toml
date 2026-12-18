@@ -39,6 +39,18 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+# macOS: CoreGraphics (event taps, posting events, displays), CoreFoundation
+# (run loop) and AppKit's pasteboard, through the objc2 crates: Rust
+# declarations generated from Apple's headers, no C code. Used only in
+# src/macos/sys.rs.
+[target.'cfg(target_os = "macos")'.dependencies]
+log = "0.4"
+objc2 = "0.6"
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFRunLoop", "CFMachPort", "CFString", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGEvent", "CGEventTypes", "CGEventSource", "CGRemoteOperation", "CGDirectDisplay", "CGDisplayConfiguration", "CGError", "libc"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSPasteboard"] }
+
 [features]
 default = ["wayland", "x11"]
 wayland = ["dep:reis", "dep:ashpd", "dep:futures-util", "dep:rustix", "tokio/rt", "tokio/time", "tokio/macros"]
