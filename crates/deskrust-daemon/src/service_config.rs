@@ -169,18 +169,16 @@ mod tests {
         std::fs::write(user.join("tls/trusted-clients"), "v2:sha256:AB\n").unwrap();
         std::fs::write(own.join("layout.conf"), "section: screens\nend\n").unwrap();
         let source = user.join(format!("{APP_ID}.conf"));
-        std::fs::write(
-            &source,
-            format!(
-                "[core]\ncoreMode=2\n\n[security]\ncertificate={}\n\n[server]\n\
-                 externalConfig=true\nexternalConfigFile={}\n\n[log]\ntoFile=true\n\
-                 file={}\n",
-                own.join("cert.pem").display(),
-                own.join("layout.conf").display(),
-                own.join("core.log").display(),
-            ),
-        )
-        .unwrap();
+        // Written as the app writes it: Windows paths need INI escaping.
+        let path = |p: PathBuf| p.display().to_string();
+        let mut ed = SettingsEditor::parse("");
+        ed.set("core/coreMode", 2);
+        ed.set("security/certificate", path(own.join("cert.pem")));
+        ed.set("server/externalConfig", true);
+        ed.set("server/externalConfigFile", path(own.join("layout.conf")));
+        ed.set("log/toFile", true);
+        ed.set("log/file", path(own.join("core.log")));
+        std::fs::write(&source, ed.to_text()).unwrap();
 
         let service = scratch("service");
         let done = prepare(&source, &service).unwrap();
@@ -212,6 +210,20 @@ mod tests {
         // Nothing in the copy points back at the user's folder.
         let text = std::fs::read_to_string(&done.settings).unwrap();
         assert!(!text.contains("elsewhere"), "{text}");
+    }
+
+    #[test]
+    fn windows_paths_survive_the_ini() {
+        let file = scratch("ini").join("w.conf");
+        let windows = r"C:\Users\Ana\AppData\Roaming\tls\x.pem";
+        let mut ed = SettingsEditor::parse("");
+        ed.set("security/certificate", windows);
+        std::fs::write(&file, ed.to_text()).unwrap();
+        let loaded = Settings::load(&file).unwrap();
+        assert_eq!(
+            loaded.value("security/certificate").unwrap().as_string(),
+            windows
+        );
     }
 
     #[test]
