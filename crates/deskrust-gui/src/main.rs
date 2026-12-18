@@ -36,6 +36,7 @@ Options:
                          quit (for documentation; hides the IP address)
   --screenshot-delay <s> Seconds to wait before the screenshot (default 3)
   --window-size <WxH>    Initial window size in points, e.g. 420x780
+  --export-icon <file>   Save the application icon as a 512x512 PNG and quit
 ";
 
 fn main() -> std::process::ExitCode {
@@ -54,6 +55,22 @@ fn main() -> std::process::ExitCode {
                 return std::process::ExitCode::SUCCESS;
             }
             "--dry-run" => opts.dry_run = true,
+            "--export-icon" => {
+                let Some(path) = args.next() else {
+                    eprintln!("missing value after --export-icon\n\n{HELP}");
+                    return std::process::ExitCode::from(3);
+                };
+                let rgba = tray::icon_rgba(512);
+                let saved = image::RgbaImage::from_raw(512, 512, rgba)
+                    .map(|img| img.save_with_format(&path, image::ImageFormat::Png));
+                return match saved {
+                    Some(Ok(())) => std::process::ExitCode::SUCCESS,
+                    _ => {
+                        eprintln!("cannot write {}", PathBuf::from(path).display());
+                        std::process::ExitCode::FAILURE
+                    }
+                };
+            }
             "-s" | "--settings" | "--show" | "--screenshot" | "--screenshot-delay"
             | "--window-size" => {
                 let Some(value) = args.next() else {

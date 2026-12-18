@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=DeskRust Remote
+GenericName=Keyboard and mouse sharing
+Comment=Share one keyboard and mouse between computers
+Comment[es]=Comparte un teclado y un ratón entre varios equipos
+Exec=deskrust-remote
+Icon=deskrust-remote
+Terminal=false
+Categories=Utility;Network;
+Keywords=keyboard;mouse;share;kvm;deskflow;barrier;synergy;
+StartupWMClass=deskrust-remote

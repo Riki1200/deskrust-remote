@@ -42,5 +42,38 @@ ksni = { version = "0.3", default-features = false, features = ["tokio"] }
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 tray-icon = { version = "0.20", default-features = false }
 
+# Linux packages, built by the release workflow with cargo-deb and
+# cargo-generate-rpm. Both binaries go in one package.
+[package.metadata.deb]
+name = "deskrust-remote"
+maintainer = "Riki1200 <Riki1200@users.noreply.github.com>"
+copyright = "DeskRust Remote contributors; derived from Deskflow"
+license-file = ["../../LICENSE", "0"]
+extended-description = """\
+Share one keyboard and mouse between several computers on a local network. \
+Speaks the Deskflow, Barrier, Input Leap and Synergy 1 protocol, encrypted \
+with TLS. Written in Rust."""
+section = "utils"
+priority = "optional"
+depends = "$auto"
+assets = [
+    ["target/release/deskrust-remote", "usr/bin/", "755"],
+    ["target/release/deskrust-remote-core", "usr/bin/", "755"],
+    ["../../packaging/linux/deskrust-remote.desktop", "usr/share/applications/", "644"],
+    ["../../packaging/linux/deskrust-remote.png", "usr/share/icons/hicolor/512x512/apps/", "644"],
+    ["../../README.md", "usr/share/doc/deskrust-remote/", "644"],
+]
+
+[package.metadata.generate-rpm]
+name = "deskrust-remote"
+summary = "Share one keyboard and mouse between computers"
+assets = [
+    { source = "target/release/deskrust-remote", dest = "/usr/bin/deskrust-remote", mode = "755" },
+    { source = "target/release/deskrust-remote-core", dest = "/usr/bin/deskrust-remote-core", mode = "755" },
+    { source = "../../packaging/linux/deskrust-remote.desktop", dest = "/usr/share/applications/deskrust-remote.desktop", mode = "644" },
+    { source = "../../packaging/linux/deskrust-remote.png", dest = "/usr/share/icons/hicolor/512x512/apps/deskrust-remote.png", mode = "644" },
+    { source = "../../LICENSE", dest = "/usr/share/licenses/deskrust-remote/LICENSE", mode = "644", doc = true },
+]
+
 [lints]
 workspace = true

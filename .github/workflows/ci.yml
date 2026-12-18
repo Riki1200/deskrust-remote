@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    name: Format and clippy (all platforms)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: x86_64-pc-windows-msvc, aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - name: Clippy for Linux
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Clippy for Windows
+        run: cargo clippy --workspace --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings
+      - name: Clippy for macOS
+        run: cargo clippy --workspace --all-targets --locked --target aarch64-apple-darwin -- -D warnings
+
+  test:
+    name: Test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace --locked
+
+  msrv:
+    name: Minimum Rust version (1.87)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.87
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --workspace --all-targets --locked
+
+  distros:
+    name: Build and test on ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Debian 13 and Ubuntu 24.04 ship a Rust older than 1.87: rustup.
+          - name: Debian 13
+            image: debian:trixie
+            setup: >-
+              apt-get update && apt-get install -y curl ca-certificates gcc &&
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          - name: Ubuntu 24.04
+            image: ubuntu:24.04
+            setup: >-
+              apt-get update && apt-get install -y curl ca-certificates gcc &&
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          # These build with the distribution's own Rust.
+          - name: Fedora
+            image: fedora:latest
+            setup: dnf install -y rust cargo gcc
+          - name: openSUSE Tumbleweed
+            image: opensuse/tumbleweed
+            setup: zypper --non-interactive install rust cargo gcc
+          - name: Arch Linux
+            image: archlinux:latest
+            setup: pacman -Syu --noconfirm rust gcc
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the toolchain
+        run: ${{ matrix.setup }}
+      - name: Build and test
+        shell: bash
+        run: |
+          if [ -f "$HOME/.cargo/env" ]; then . "$HOME/.cargo/env"; fi
+          cargo --version
+          cargo build --workspace --locked
+          cargo test --workspace --locked
+
+  freebsd:
+    name: Build and test on FreeBSD (experimental)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          prepare: pkg install -y rust
+          run: |
+            cargo --version
+            cargo build --workspace --locked
+            cargo test --workspace --locked

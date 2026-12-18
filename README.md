@@ -66,6 +66,21 @@ one machine (`127.0.0.1`), the core in `--dry-run` mode.
 The window itself runs on Linux (X11 and Wayland), Windows and macOS; it was
 tested on Linux (Wayland).
 
+## Download
+
+Each [release](https://github.com/Riki1200/deskrust-remote/releases) has:
+
+- Linux: `.deb` (Debian, Ubuntu), `.rpm` (Fedora, openSUSE) and a
+  `.tar.gz`, for x86_64 and ARM64;
+- Windows: a `.zip` for x64 (and ARM64 when its build succeeds);
+- macOS: `DeskRust Remote.app` zipped, for Apple Silicon and Intel. It is
+  not signed yet: open it with right-click → Open the first time.
+
+Builds and tests run on every push for Linux, Windows and macOS, and in
+Debian 13, Ubuntu 24.04, Fedora, openSUSE Tumbleweed and Arch Linux
+containers ([`ci.yml`](.github/workflows/ci.yml)); pushing a `v*` tag builds
+and publishes a release ([`release.yml`](.github/workflows/release.yml)).
+
 ## Install from source
 
 You need Rust 1.87 or newer (`rustup` is the easiest way to get it).
