@@ -1012,6 +1012,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "deskrust-bluetooth"
+version = "0.1.3"
+dependencies = [
+ "deskrust-net",
+ "log",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+ "objc2-io-bluetooth",
+ "tokio",
+ "windows-sys 0.61.2",
+ "zbus",
+]
+
+[[package]]
 name = "deskrust-client"
 version = "0.1.3"
 dependencies = [
@@ -1034,6 +1049,7 @@ dependencies = [
 name = "deskrust-core"
 version = "0.1.3"
 dependencies = [
+ "deskrust-bluetooth",
  "deskrust-client",
  "deskrust-config",
  "deskrust-ipc",
@@ -1058,6 +1074,7 @@ dependencies = [
 name = "deskrust-gui"
 version = "0.1.3"
 dependencies = [
+ "deskrust-bluetooth",
  "deskrust-config",
  "deskrust-ipc",
  "deskrust-net",
@@ -2908,6 +2925,17 @@ dependencies = [
  "block2 0.6.2",
  "objc2 0.6.5",
  "objc2-core-foundation",
+]
+
+[[package]]
+name = "objc2-io-bluetooth"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "558b52e7b77f6a68e1e2cc700ff2266779ede47bacb260a33d363b9a623cc761"
+dependencies = [
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
 ]
 
 [[package]]

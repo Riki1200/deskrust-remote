@@ -191,6 +191,53 @@ async fn shutdown_signal() {
     let _ = tokio::signal::ctrl_c().await;
 }
 
+/// The client's Bluetooth fallback, when it is on and has a server.
+fn bluetooth_fallback(settings: &Settings) -> Option<Arc<dyn deskrust_net::Dialer>> {
+    let bt = settings.bluetooth();
+    if !bt.enabled {
+        return None;
+    }
+    if !deskrust_bluetooth::supported() {
+        log::warn!("Bluetooth is not supported on this system");
+        return None;
+    }
+    if bt.server.trim().is_empty() {
+        log::warn!("Bluetooth is on but no server is chosen for it");
+        return None;
+    }
+    match deskrust_bluetooth::BluetoothDialer::new(&bt.server, &bt.server_name) {
+        Ok(dialer) => {
+            log::info!("if the network fails: Bluetooth to {}", dialer.address());
+            Some(Arc::new(dialer))
+        }
+        Err(e) => {
+            log::warn!("{e}");
+            None
+        }
+    }
+}
+
+/// Server: start accepting clients over Bluetooth too, when it is on. A
+/// failure is only a warning: the network keeps working.
+async fn bluetooth_server(
+    settings: &Settings,
+) -> (
+    Option<deskrust_bluetooth::Serving>,
+    Option<deskrust_server::ExtraIncoming>,
+) {
+    if !settings.bluetooth().enabled {
+        return (None, None);
+    }
+    let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+    match deskrust_bluetooth::serve(tx).await {
+        Ok(serving) => (Some(serving), Some(rx)),
+        Err(e) => {
+            log::warn!("not accepting clients over Bluetooth: {e}");
+            (None, None)
+        }
+    }
+}
+
 async fn client_mode(settings: &Settings, dry_run: bool, notify: &Notifier) -> u8 {
     let core = settings.core();
     let client = settings.client();
@@ -235,6 +282,8 @@ async fn client_mode(settings: &Settings, dry_run: bool, notify: &Notifier) -> u
         },
         dynamic_retry: client.dynamic_connection_retry,
         connect_timeout: Duration::from_secs(15),
+        fallback: bluetooth_fallback(settings),
+        network_probe: deskrust_client::NETWORK_PROBE_EVERY,
     };
     log::info!("computer name: {}", options.session.name);
 
@@ -335,7 +384,9 @@ async fn server_mode(settings: &Settings, dry_run: bool, notify: &Notifier) -> u
     };
     log::info!("computer name: {name}");
     let notify: deskrust_server::Notifier = Arc::clone(notify);
-    match deskrust_server::run_server(config, &name, screen, rx, options, notify).await {
+    let (_bluetooth, extra) = bluetooth_server(settings).await;
+    match deskrust_server::run_server_with(config, &name, screen, rx, options, extra, notify).await
+    {
         Ok(()) => 0,
         Err(e) => {
             log::error!("server failed: {e}");

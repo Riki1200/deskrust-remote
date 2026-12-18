@@ -382,6 +382,19 @@ pub struct ClientSettings {
     pub xdp_restore_token: String,
 }
 
+/// `[bluetooth]` settings (Rust only): the fallback when the network does
+/// not reach the other computer. The network always comes first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BluetoothSettings {
+    /// Server: also accept clients over Bluetooth. Client: try Bluetooth
+    /// when the network fails.
+    pub enabled: bool,
+    /// Client: the server's Bluetooth address, `AA:BB:CC:DD:EE:FF`.
+    pub server: String,
+    /// Client: the server's Bluetooth name, for messages only.
+    pub server_name: String,
+}
+
 /// `[security]` settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SecuritySettings {
@@ -683,6 +696,14 @@ impl Settings {
         }
     }
 
+    pub fn bluetooth(&self) -> BluetoothSettings {
+        BluetoothSettings {
+            enabled: self.bool_or("bluetooth/enabled", false),
+            server: self.string_or("bluetooth/server", ""),
+            server_name: self.string_or("bluetooth/serverName", ""),
+        }
+    }
+
     /// `<settings dir>/tls`, as C++ `Settings::tlsDir`.
     pub fn tls_dir(&self) -> PathBuf {
         self.settings_dir().unwrap_or_default().join("tls")
@@ -914,6 +935,7 @@ clipboardSize=5
     fn defaults_when_empty() {
         let s = Settings::parse("");
         assert_eq!(s.core().port, 24800);
+        assert!(!s.bluetooth().enabled, "Bluetooth is off unless asked for");
         assert!(s.core().use_hooks);
         let server = s.server();
         assert!(server.enable_clipboard && server.win32_keep_foreground);

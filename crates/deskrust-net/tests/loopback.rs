@@ -2,8 +2,8 @@
 //! with the same rules as the C++ `SecureSocket`.
 
 use deskrust_net::{
-    ClientSecurity, Connection, FingerprintDb, Identity, Listener, NetError, ServerSecurity,
-    connect,
+    ClientSecurity, Connection, FingerprintDb, Identity, Listener, NetError, Peer, ServerSecurity,
+    connect, connect_over,
 };
 use deskrust_protocol::Message;
 use deskrust_protocol::hello::{Hello, HelloBack, NetworkProtocol, PROTOCOL_MAJOR, PROTOCOL_MINOR};
@@ -331,4 +331,52 @@ async fn silent_peer_hits_handshake_timeout() {
     let incoming = listener.accept().await.unwrap();
     let result = incoming.handshake(Duration::from_millis(200)).await;
     assert!(matches!(result, Err(NetError::Timeout)), "{result:?}");
+}
+
+/// A Bluetooth channel is just another byte stream: TLS, both fingerprint
+/// checks and framing run over it unchanged. Here an in-memory pipe stands
+/// in for the radio.
+#[tokio::test]
+async fn tls_and_trust_over_any_stream() {
+    let dir = TempDir::new();
+    let server_id = identity();
+    let client_id = identity();
+    trust(&dir.path("trusted-servers"), &server_id);
+    trust(&dir.path("trusted-clients"), &client_id);
+
+    let listener = Listener::bind(
+        "127.0.0.1:0",
+        &ServerSecurity::PeerAuth {
+            identity: server_id.clone(),
+            trusted_clients: dir.path("trusted-clients"),
+        },
+    )
+    .await
+    .unwrap();
+    let (near, far) = tokio::io::duplex(64 * 1024);
+    let client_peer = Peer::Bluetooth("00:11:22:33:44:55".into());
+    let incoming =
+        listener.incoming_from(Box::new(far), Peer::Bluetooth("66:77:88:99:AA:BB".into()));
+    assert!(incoming.peer().is_bluetooth());
+    let accept = tokio::spawn(incoming.handshake(TIMEOUT));
+    let client = connect_over(
+        Box::new(near),
+        client_peer.clone(),
+        "server",
+        &ClientSecurity::Tls {
+            identity: client_id.clone(),
+            trusted_servers: dir.path("trusted-servers"),
+        },
+        TIMEOUT,
+    )
+    .await
+    .unwrap();
+    let server = accept.await.unwrap().unwrap();
+
+    assert_eq!(client.peer(), &client_peer);
+    assert_eq!(client.socket_addrs(), None, "no addresses to watch");
+    assert_eq!(client.tls_version(), Some("TLSv1.3"));
+    assert_eq!(client.peer_fingerprint(), Some(&server_id.fingerprint()));
+    assert_eq!(server.peer_fingerprint(), Some(&client_id.fingerprint()));
+    talk(client, server).await;
 }

@@ -1,0 +1,41 @@
+[package]
+name = "deskrust-bluetooth"
+description = "Bluetooth (RFCOMM) byte streams for DeskRust Remote, the fallback when the network does not reach the other computer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+deskrust-net = { path = "../deskrust-net" }
+log = "0.4"
+tokio = { version = "1", features = ["sync", "time", "rt", "io-util", "macros"] }
+
+# Linux: BlueZ over D-Bus with zbus (pure Rust; already used for the
+# Wayland portals). BlueZ owns the RFCOMM sockets and hands each connection
+# over as a file descriptor.
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+tokio = { version = "1", features = ["net"] }
+
+# macOS: IOBluetooth through the objc2 crates (Rust declarations generated
+# from Apple's headers, no C code). Used only in src/macos/sys.rs.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray", "NSObject", "NSData", "NSDate"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFRunLoop", "CFString", "CFDate"] }
+objc2-io-bluetooth = { version = "0.3", default-features = false, features = ["std", "objc2-foundation", "Bluetooth", "IOBluetoothUserLib", "objc2", "IOBluetoothDevice", "IOBluetoothRFCOMMChannel", "IOBluetoothSDPServiceRecord", "IOBluetoothSDPUUID", "IOBluetoothObject", "IOBluetoothUserNotification"] }
+
+# Windows: Winsock's Bluetooth sockets and the Bluetooth device API, through
+# windows-sys (Rust declarations and import libraries, no C code). Used only
+# in src/windows/sys.rs.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Networking_WinSock",
+    "Win32_Devices_Bluetooth",
+    "Win32_System_Com",
+] }
+
+[lints]
+workspace = true

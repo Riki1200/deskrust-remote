@@ -15,8 +15,8 @@ pub mod netwatch;
 mod tls;
 
 pub use connection::{
-    ClientSecurity, Connection, DEFAULT_HANDSHAKE_TIMEOUT, FrameReader, FrameWriter, Incoming,
-    Listener, NetError, ServerSecurity, connect,
+    BoxIo, ClientSecurity, Connection, DEFAULT_HANDSHAKE_TIMEOUT, DialFuture, Dialer, FrameReader,
+    FrameWriter, Incoming, Io, Listener, NetError, Peer, ServerSecurity, connect, connect_over,
 };
 pub use fingerprint::{Fingerprint, FingerprintDb};
 pub use identity::{Identity, IdentityError};

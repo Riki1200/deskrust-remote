@@ -241,6 +241,31 @@ Test in a text editor on C, with the keyboard layout you normally use.
 - [ ] **L2** When S's screensaver starts, C's starts too; moving the mouse
       on S ends both.
 
+### B — Bluetooth (when the network fails)
+
+Pair S and C first, in each system's Bluetooth settings. A Mac can only be
+C for now. Check that Bluetooth is on in both.
+
+- [ ] **B1** On C, turning on **If the network fails, connect over
+      Bluetooth** lists the paired computers, S among them. With Bluetooth
+      off, the list says so instead.
+- [ ] **B2** On S, turn on **Also accept computers over Bluetooth** and press
+      Start: the Log has "accepting clients over Bluetooth" and no warning.
+- [ ] **B3** With the network working, C connects over the network: the
+      status does **not** say "over Bluetooth".
+- [ ] **B4** Make the network fail (on C type a wrong server address, or
+      turn Wi-Fi off on C): C connects over Bluetooth within about 20 s, the
+      status says "over Bluetooth" and "Encrypted with TLSv1.3".
+- [ ] **B5** Over Bluetooth, the mouse and keyboard work (M1–M3, K1–K3) and
+      copying text works (P1, P2).
+- [ ] **B6** Give the network back (correct the address and press Start
+      again, or turn Wi-Fi on): within about 10 s C moves to the network and
+      "over Bluetooth" disappears, without pressing anything.
+- [ ] **B7** Turning Bluetooth off on S while C uses it: C notices within
+      10 s and keeps retrying; turning it back on reconnects.
+- [ ] **B8** With the switch off on C (the default), nothing uses Bluetooth:
+      the Log never mentions it.
+
 ### U — The window
 
 Check this on each computer.

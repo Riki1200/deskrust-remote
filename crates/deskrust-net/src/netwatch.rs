@@ -90,9 +90,10 @@ pub enum Watch {
 }
 
 /// Completes when the path from `local` to `peer` is lost; never, for a
-/// connection whose local address is unknown.
-pub async fn path_lost(local: Option<SocketAddr>, peer: SocketAddr, watch: Watch) {
-    let Some(local) = local else {
+/// connection that is not over TCP (Bluetooth) or whose addresses are
+/// unknown.
+pub async fn path_lost(addrs: Option<(SocketAddr, SocketAddr)>, watch: Watch) {
+    let Some((local, peer)) = addrs else {
         return std::future::pending().await;
     };
     let (local, peer) = (local.ip(), peer.ip());
@@ -158,9 +159,12 @@ mod tests {
         let local = SocketAddr::new(Ipv4Addr::new(198, 51, 100, 77).into(), 5000);
         let peer = SocketAddr::new(Ipv4Addr::new(198, 51, 100, 1).into(), 24800);
         for watch in [Watch::Address, Watch::Route] {
-            tokio::time::timeout(Duration::from_secs(5), path_lost(Some(local), peer, watch))
-                .await
-                .expect("the watch should end");
+            tokio::time::timeout(
+                Duration::from_secs(5),
+                path_lost(Some((local, peer)), watch),
+            )
+            .await
+            .expect("the watch should end");
         }
     }
 
@@ -170,18 +174,20 @@ mod tests {
         let peer = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), 24800);
         for watch in [Watch::Address, Watch::Route] {
             assert!(
-                tokio::time::timeout(Duration::from_secs(5), path_lost(Some(local), peer, watch))
-                    .await
-                    .is_err()
+                tokio::time::timeout(
+                    Duration::from_secs(5),
+                    path_lost(Some((local, peer)), watch)
+                )
+                .await
+                .is_err()
             );
         }
     }
 
     #[tokio::test(start_paused = true)]
     async fn an_unknown_address_is_watched_forever() {
-        let peer = SocketAddr::new(Ipv4Addr::LOCALHOST.into(), 24800);
         assert!(
-            tokio::time::timeout(Duration::from_secs(5), path_lost(None, peer, Watch::Route))
+            tokio::time::timeout(Duration::from_secs(5), path_lost(None, Watch::Route))
                 .await
                 .is_err()
         );

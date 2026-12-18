@@ -9,8 +9,8 @@ pub use session::{
     KEEP_ALIVE_RATE, KEEP_ALIVES_UNTIL_DEATH, SessionConfig, SessionEnd, run_session,
 };
 
-use deskrust_ipc::{ConnectProblem, ConnectionState, CoreEvent};
-use deskrust_net::{ClientSecurity, NetError, connect};
+use deskrust_ipc::{ConnectProblem, ConnectionState, CoreEvent, Transport};
+use deskrust_net::{ClientSecurity, Connection, Dialer, NetError, connect, connect_over};
 use deskrust_platform::{ClientScreen, ScreenEvent};
 use std::sync::Arc;
 use std::time::Duration;
@@ -92,6 +92,73 @@ pub struct ClientOptions {
     pub session: SessionConfig,
     pub dynamic_retry: bool,
     pub connect_timeout: Duration,
+    /// Another way to reach the server (Bluetooth), tried only when the
+    /// network fails. The network stays the first choice: while on the
+    /// fallback, the client moves back as soon as the server answers on
+    /// the network again.
+    pub fallback: Option<Arc<dyn Dialer>>,
+    /// While on the fallback, how often to check whether the network
+    /// reaches the server again ([`NETWORK_PROBE_EVERY`]).
+    pub network_probe: Duration,
+}
+
+/// How often a client on the fallback checks whether the network reaches
+/// the server again.
+pub const NETWORK_PROBE_EVERY: Duration = Duration::from_secs(10);
+
+/// Network first, then the fallback. A server that answers but is not
+/// trusted is not retried another way: that needs the user.
+async fn connect_any(
+    host: &str,
+    port: u16,
+    options: &ClientOptions,
+) -> Result<Connection, NetError> {
+    let tcp = connect(
+        (host, port),
+        host,
+        &options.security,
+        options.connect_timeout,
+    )
+    .await;
+    let Some(dialer) = options.fallback.as_deref() else {
+        return tcp;
+    };
+    let net_error = match tcp {
+        Err(e) if !matches!(e, NetError::UntrustedPeer { .. }) => e,
+        done => return done,
+    };
+    log::info!("network: {net_error}; trying {}", dialer.describe());
+    let attempt = async {
+        let (io, peer) = dialer.dial().await?;
+        connect_over(io, peer, host, &options.security, options.connect_timeout).await
+    };
+    match tokio::time::timeout(options.connect_timeout, attempt).await {
+        Ok(Ok(conn)) => Ok(conn),
+        Ok(Err(e @ NetError::UntrustedPeer { .. })) => Err(e),
+        Ok(Err(NetError::Io(e))) => {
+            log::warn!("{}: {e}", dialer.describe());
+            Err(net_error)
+        }
+        Ok(Err(e)) => {
+            log::warn!("{}: {e}", dialer.describe());
+            Err(net_error)
+        }
+        Err(_) => {
+            log::warn!("{}: timed out", dialer.describe());
+            Err(net_error)
+        }
+    }
+}
+
+/// Completes once a plain TCP connection to the server succeeds again.
+async fn network_back(host: &str, port: u16, every: Duration) {
+    loop {
+        tokio::time::sleep(every).await;
+        let probe = tokio::net::TcpStream::connect((host, port));
+        if let Ok(Ok(_)) = tokio::time::timeout(Duration::from_secs(3), probe).await {
+            return;
+        }
+    }
 }
 
 /// Split `server` into host and port, defaulting to `port`.
@@ -130,14 +197,7 @@ pub async fn run_client<S: ClientScreen + ?Sized>(
     loop {
         log::info!("connecting to '{host}' port {port}");
         notify(CoreEvent::ConnectionState(ConnectionState::Connecting));
-        match connect(
-            (host.as_str(), port),
-            &host,
-            &options.security,
-            options.connect_timeout,
-        )
-        .await
-        {
+        match connect_any(&host, port, options).await {
             Ok(conn) => {
                 attempts = 0;
                 let mut network_changed = false;
@@ -147,9 +207,26 @@ pub async fn run_client<S: ClientScreen + ?Sized>(
                 if let Some(v) = conn.tls_version() {
                     notify(CoreEvent::SecureSocket(v.to_owned()));
                 }
+                let fallback = conn.peer().is_bluetooth();
+                if fallback {
+                    log::info!("connected over Bluetooth: {}", conn.peer());
+                }
+                notify(CoreEvent::Transport(if fallback {
+                    Transport::Bluetooth
+                } else {
+                    Transport::Network
+                }));
                 // Drop screen events from before this session.
                 while events.try_recv().is_ok() {}
-                match run_session(conn, screen, events, &options.session, notify).await {
+                let session = run_session(conn, screen, events, &options.session, notify);
+                let end = tokio::select! {
+                    end = session => end,
+                    () = network_back(&host, port, options.network_probe), if fallback => {
+                        log::info!("the network reaches the server again");
+                        SessionEnd::NetworkChanged
+                    }
+                };
+                match end {
                     SessionEnd::Closed => log::info!("disconnected from server"),
                     SessionEnd::Failed(why) => log::warn!("disconnected from server: {why}"),
                     SessionEnd::NetworkChanged => {

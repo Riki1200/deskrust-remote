@@ -29,6 +29,13 @@ account: computers talk to each other directly, encrypted with TLS.
   computer has a **signature** (its certificate fingerprint), shown as a QR
   code and a short code; the first connection asks you to compare it with the
   one on the other computer.
+- **Network first, Bluetooth when it fails.** Wi-Fi or cable is always
+  tried first. When the network does not reach the server (a router that
+  keeps Wi-Fi devices apart, no shared network), a client can fall back to
+  Bluetooth, and moves back to the network as soon as it answers again.
+  Same encryption and signatures over both. See [Bluetooth](#bluetooth).
+- **Follows network changes**: switching Wi-Fi, joining a hotspot or
+  plugging a cable in reconnects within a second.
 - **Clipboard sharing**: text, HTML and images.
 - **Keyboard layouts**: a client warns when it lacks one of the server's
   layouts (X11 and Windows).
@@ -128,6 +135,31 @@ format as Deskflow's.
 The app never starts sharing by itself: press **Start**, or turn on "Start
 the core when the app opens" in **Settings**.
 
+### Bluetooth
+
+The network stays the first choice; Bluetooth is for when it does not reach
+the other computer. It uses Bluetooth Classic (RFCOMM) with the same TLS,
+signatures and messages as the network.
+
+1. Pair the two computers once, in the system's Bluetooth settings.
+2. On the server, turn on **Also accept computers over Bluetooth**.
+3. On the client, turn on **If the network fails, connect over Bluetooth**
+   and choose the server in the list of paired computers.
+4. Press **Start** as usual. The client tries the network; if that fails it
+   uses Bluetooth (the status says "over Bluetooth"), and every 10 seconds
+   it checks whether the network reaches the server again, moving back to
+   it when it does.
+
+| System | Client | Server |
+|---|---|---|
+| Linux (BlueZ) | yes | yes |
+| Windows | yes | yes |
+| macOS | yes | not yet: make the Mac the client |
+| FreeBSD | no | no |
+
+Bluetooth is slower than the network: the mouse may lag a little, and large
+clipboard images take a while. Not yet tested on real computers.
+
 ### Windows: UAC prompts, the logon screen and Ctrl+Alt+Del
 
 A program running as you cannot reach UAC prompts, the logon and lock
@@ -169,12 +201,14 @@ interface is missing from any language.
 
 - **All Rust.** No C or C++ is compiled: no `-sys` crates that build C, no
   OpenSSL, no Qt. X11, Wayland portals and libei are spoken in Rust
-  (`x11rb`, `zbus`, `reis`). TLS uses `rustls` with the pure-Rust
-  `rustls-rustcrypto` provider. The exceptions are the operating system
-  itself: the Windows and macOS input APIs, and the graphics libraries the
-  window loads at run time.
-- **No `unsafe`** except in the two files that call the Windows and macOS
-  APIs (`mswin/sys.rs`, `macos/sys.rs`).
+  (`x11rb`, `zbus`, `reis`); so is BlueZ, Linux's Bluetooth service. TLS
+  uses `rustls` with the pure-Rust `rustls-rustcrypto` provider. The
+  exceptions are the operating system itself: the Windows and macOS input
+  and Bluetooth APIs, and the graphics libraries the window loads at run
+  time.
+- **No `unsafe`** except in the files that call the Windows and macOS APIs
+  (the `sys.rs` files of `deskrust-platform`, `deskrust-daemon` and
+  `deskrust-bluetooth`).
 - **Same protocol** as Deskflow, byte for byte, with tests against the
   documented messages.
 
@@ -186,6 +220,7 @@ interface is missing from any language.
 | `deskrust-ipc` | Local link between the window and the core |
 | `deskrust-client`, `deskrust-server` | The two sides of a session |
 | `deskrust-platform` | Input capture and injection, clipboard, per system |
+| `deskrust-bluetooth` | Bluetooth RFCOMM streams: BlueZ, IOBluetooth, Winsock |
 | `deskrust-core` | `deskrust-remote-core`, the background process |
 | `deskrust-gui` | `deskrust-remote`, the window |
 | `deskrust-daemon` | `deskrust-remote-daemon`, the Windows service |

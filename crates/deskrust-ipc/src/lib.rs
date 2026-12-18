@@ -19,7 +19,7 @@ pub use client::{ClientError, Handshake, IpcClient};
 pub use endpoint::{CORE_IPC_NAME, DAEMON_IPC_NAME, Endpoint};
 pub use line::{Line, LineDecoder, LineError, MAX_LINE_LEN};
 pub use messages::{
-    ConnectProblem, ConnectionRefusal, ConnectionState, CoreEvent, DaemonCommand, reply,
+    ConnectProblem, ConnectionRefusal, ConnectionState, CoreEvent, DaemonCommand, Transport, reply,
 };
 pub use server::{ClientId, IpcServer, Request, ServerOptions};
 

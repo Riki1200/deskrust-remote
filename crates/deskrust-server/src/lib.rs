@@ -11,7 +11,7 @@ pub use state::{ClientHandle, Notifier, Refusal, Server};
 
 use deskrust_config::ServerConfig;
 use deskrust_ipc::{ConnectionState, CoreEvent};
-use deskrust_net::{FrameReader, FrameWriter, Listener, NetError, ServerSecurity};
+use deskrust_net::{BoxIo, FrameReader, FrameWriter, Listener, NetError, Peer, ServerSecurity};
 use deskrust_platform::{ServerScreen, ServerScreenEvent};
 use deskrust_protocol::clipboard::{Assembler, ClipboardData, Progress};
 use deskrust_protocol::hello::{
@@ -63,8 +63,28 @@ pub async fn run_server<S: ServerScreen>(
     config: ServerConfig,
     name: &str,
     screen: S,
+    screen_events: UnboundedReceiver<ServerScreenEvent>,
+    options: ServerOptions,
+    notify: Notifier,
+) -> Result<(), NetError> {
+    run_server_with(config, name, screen, screen_events, options, None, notify).await
+}
+
+/// Streams accepted another way than TCP (Bluetooth), each with its peer.
+pub type ExtraIncoming = UnboundedReceiver<(BoxIo, Peer)>;
+
+/// [`run_server`], also taking clients from `extra` (Bluetooth). They go
+/// through the same TLS, trust check and handshake as TCP clients.
+///
+/// # Errors
+/// The address cannot be bound.
+pub async fn run_server_with<S: ServerScreen>(
+    config: ServerConfig,
+    name: &str,
+    screen: S,
     mut screen_events: UnboundedReceiver<ServerScreenEvent>,
     options: ServerOptions,
+    mut extra: Option<ExtraIncoming>,
     notify: Notifier,
 ) -> Result<(), NetError> {
     let listener = Listener::bind(options.address, &options.security).await?;
@@ -100,6 +120,18 @@ pub async fn run_server<S: ServerScreen>(
                 tokio::spawn(client_task(
                     next_conn,
                     incoming,
+                    std::sync::Arc::clone(&languages),
+                    options.protocol,
+                    options.handshake_timeout,
+                    from_tx.clone(),
+                    notify.clone(),
+                ));
+            }
+            Some((io, peer)) = next_extra(&mut extra) => {
+                next_conn += 1;
+                tokio::spawn(client_task(
+                    next_conn,
+                    listener.incoming_from(io, peer),
                     std::sync::Arc::clone(&languages),
                     options.protocol,
                     options.handshake_timeout,
@@ -157,6 +189,20 @@ pub async fn run_server<S: ServerScreen>(
     Ok(())
 }
 
+/// The next extra stream; never, without a source or once it closed.
+async fn next_extra(extra: &mut Option<ExtraIncoming>) -> Option<(BoxIo, Peer)> {
+    match extra {
+        Some(rx) => match rx.recv().await {
+            Some(v) => Some(v),
+            None => {
+                *extra = None;
+                std::future::pending().await
+            }
+        },
+        None => std::future::pending().await,
+    }
+}
+
 async fn sleep_until(deadline: Option<Instant>) {
     match deadline {
         Some(d) => tokio::time::sleep_until(d.into()).await,
@@ -173,7 +219,7 @@ async fn client_task(
     to_server: UnboundedSender<FromClient>,
     notify: Notifier,
 ) {
-    let peer = incoming.peer_addr();
+    let peer = incoming.peer().clone();
     log::info!("accepted client connection from {peer}");
     let connection = match incoming.handshake(timeout).await {
         Ok(c) => c,
@@ -197,8 +243,7 @@ async fn client_task(
         notify(CoreEvent::SecureSocket(v.to_owned()));
     }
     let lost = deskrust_net::netwatch::path_lost(
-        connection.local_addr(),
-        peer,
+        connection.socket_addrs(),
         deskrust_net::netwatch::Watch::Address,
     );
     let (mut reader, mut writer) = connection.split();

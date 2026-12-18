@@ -447,3 +447,33 @@
 
 > The encrypted connection failed. Check that encryption (TLS) is on, or off, on both computers.
 < La connexion chiffrée a échoué. Vérifiez que le chiffrement (TLS) est activé, ou désactivé, sur les deux ordinateurs.
+
+> Also accept computers over Bluetooth
+< Accepter aussi des ordinateurs en Bluetooth
+
+> For when the network does not reach them. Pair the computers first in the system's Bluetooth settings.
+< Pour quand le réseau ne les atteint pas. Associez d'abord les ordinateurs dans les réglages Bluetooth du système.
+
+> If the network fails, connect over Bluetooth
+< Si le réseau échoue, se connecter en Bluetooth
+
+> The network is always tried first. Pair the computers first in the system's Bluetooth settings.
+< Le réseau est toujours essayé en premier. Associez d'abord les ordinateurs dans les réglages Bluetooth du système.
+
+> Bluetooth server
+< Serveur Bluetooth
+
+> Choose a paired computer
+< Choisissez un ordinateur associé
+
+> Look for paired computers again
+< Rechercher à nouveau les ordinateurs associés
+
+> Looking for paired computers…
+< Recherche des ordinateurs associés…
+
+> No paired computers. Pair them first in the system's Bluetooth settings.
+< Aucun ordinateur associé. Associez-les d'abord dans les réglages Bluetooth du système.
+
+> over Bluetooth
+< en Bluetooth

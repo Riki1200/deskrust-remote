@@ -3,13 +3,14 @@
 use deskrust_client::{ClientOptions, ScrollSettings, SessionConfig, run_client};
 use deskrust_config::{ServerConfig, Settings};
 use deskrust_ipc::CoreEvent;
+use deskrust_net::{BoxIo, DialFuture, Dialer, Peer};
 use deskrust_net::{ClientSecurity, FingerprintDb, Identity, ServerSecurity};
 use deskrust_platform::{
     Recorded, RecordingScreen, Rect, ScreenEvent, ServerScreen, ServerScreenEvent,
 };
 use deskrust_protocol::clipboard::{ClipboardData, Format};
 use deskrust_protocol::hello::NetworkProtocol;
-use deskrust_server::{Notifier, ServerOptions, run_server};
+use deskrust_server::{Notifier, ServerOptions, run_server, run_server_with};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -18,7 +19,11 @@ struct TempDir(PathBuf);
 
 impl TempDir {
     fn new() -> Self {
-        let p = std::env::temp_dir().join(format!("deskrust-server-e2e-{}", std::process::id()));
+        Self::named("main")
+    }
+    fn named(tag: &str) -> Self {
+        let p =
+            std::env::temp_dir().join(format!("deskrust-server-e2e-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&p);
         std::fs::create_dir_all(&p).unwrap();
         Self(p)
@@ -149,6 +154,8 @@ async fn server_and_client_share_input_and_clipboard() {
         },
         dynamic_retry: false,
         connect_timeout: Duration::from_secs(5),
+        fallback: None,
+        network_probe: deskrust_client::NETWORK_PROBE_EVERY,
     };
     let (client_events, mut client_events_rx) = tokio::sync::mpsc::unbounded_channel();
     let client_notes: Arc<Mutex<Vec<CoreEvent>>> = Arc::default();
@@ -275,4 +282,164 @@ async fn server_and_client_share_input_and_clipboard() {
     drop(events);
     server.abort();
     client.abort();
+}
+
+/// Stands in for Bluetooth: each dial makes an in-memory pipe and hands the
+/// far end to the server.
+#[derive(Debug)]
+struct PipeDialer(tokio::sync::mpsc::UnboundedSender<(BoxIo, Peer)>);
+
+impl Dialer for PipeDialer {
+    fn describe(&self) -> String {
+        "the test pipe".into()
+    }
+    fn dial(&self) -> DialFuture<'_> {
+        Box::pin(async move {
+            let (near, far) = tokio::io::duplex(64 * 1024);
+            self.0
+                .send((Box::new(far), Peer::Bluetooth("CL:IE:NT".into())))
+                .map_err(|_| std::io::Error::other("server gone"))?;
+            let near: BoxIo = Box::new(near);
+            Ok((near, Peer::Bluetooth("SE:RV:ER".into())))
+        })
+    }
+}
+
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
+/// The network fails, so the client joins over the fallback; once the
+/// network reaches the server again, the client moves back to it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn fallback_when_the_network_fails_and_back_when_it_returns() {
+    let dir = TempDir::named("fallback");
+    let server_id = Arc::new(Identity::generate().unwrap().0);
+    let client_id = Arc::new(Identity::generate().unwrap().0);
+    trust(&dir.path("trusted-servers"), &server_id);
+    trust(&dir.path("trusted-clients"), &client_id);
+
+    let server_port = free_port();
+    // The client dials this port; nothing listens there until the
+    // "network comes back".
+    let network_port = free_port();
+    let settings = Settings::parse("[computer_srv]\nname=srv\n[computer_laptop]\nname=laptop\n");
+    let config = ServerConfig::parse(
+        "section: links\n    srv:\n        right = laptop\n    laptop:\n        left = srv\nend\n",
+        &settings,
+    )
+    .unwrap();
+    let server_events = Arc::new(Mutex::new(Vec::new()));
+    let notify: Notifier = {
+        let e = Arc::clone(&server_events);
+        Arc::new(move |ev| e.lock().unwrap().push(ev))
+    };
+    let (_input, input_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (pipes, pipes_rx) = tokio::sync::mpsc::unbounded_channel();
+    let server = tokio::spawn(run_server_with(
+        config,
+        "srv",
+        Primary(Arc::new(Mutex::new(PrimaryState::default()))),
+        input_rx,
+        ServerOptions {
+            address: ([127, 0, 0, 1], server_port).into(),
+            security: ServerSecurity::PeerAuth {
+                identity: Arc::clone(&server_id),
+                trusted_clients: dir.path("trusted-clients"),
+            },
+            protocol: NetworkProtocol::Barrier,
+            handshake_timeout: Duration::from_secs(10),
+        },
+        Some(pipes_rx),
+        notify,
+    ));
+
+    let mut screen = RecordingScreen::new(1280, 720);
+    let options = ClientOptions {
+        server: format!("127.0.0.1:{network_port}"),
+        port: network_port,
+        security: ClientSecurity::Tls {
+            identity: client_id,
+            trusted_servers: dir.path("trusted-servers"),
+        },
+        session: SessionConfig {
+            name: "laptop".into(),
+            scroll: ScrollSettings::default(),
+            hello_timeout: Duration::from_secs(10),
+        },
+        dynamic_retry: false,
+        connect_timeout: Duration::from_secs(5),
+        fallback: Some(Arc::new(PipeDialer(pipes))),
+        network_probe: Duration::from_millis(200),
+    };
+    let (_client_events, mut client_events_rx) = tokio::sync::mpsc::unbounded_channel();
+    let client_notes: Arc<Mutex<Vec<CoreEvent>>> = Arc::default();
+    let client_notify: Notifier = {
+        let notes = Arc::clone(&client_notes);
+        Arc::new(move |e| notes.lock().unwrap().push(e))
+    };
+    let client = tokio::spawn(async move {
+        run_client(&options, &mut screen, &mut client_events_rx, &client_notify).await;
+    });
+
+    let transport = |t| CoreEvent::Transport(t);
+    wait_for("the client to join over the fallback", || {
+        client_notes
+            .lock()
+            .unwrap()
+            .contains(&transport(deskrust_ipc::Transport::Bluetooth))
+            && server_events
+                .lock()
+                .unwrap()
+                .contains(&CoreEvent::ConnectedClients(vec!["laptop".into()]))
+    })
+    .await;
+    assert!(
+        client_notes
+            .lock()
+            .unwrap()
+            .contains(&CoreEvent::SecureSocket("TLSv1.3".into())),
+        "the fallback is encrypted too"
+    );
+
+    // The network comes back: forward network_port to the server.
+    let forward = tokio::net::TcpListener::bind(("127.0.0.1", network_port))
+        .await
+        .unwrap();
+    let proxy = tokio::spawn(async move {
+        loop {
+            let (mut inbound, _) = forward.accept().await.unwrap();
+            tokio::spawn(async move {
+                if let Ok(mut outbound) =
+                    tokio::net::TcpStream::connect(("127.0.0.1", server_port)).await
+                {
+                    let _ = tokio::io::copy_bidirectional(&mut inbound, &mut outbound).await;
+                }
+            });
+        }
+    });
+    wait_for("the client to move back to the network", || {
+        client_notes
+            .lock()
+            .unwrap()
+            .contains(&transport(deskrust_ipc::Transport::Network))
+    })
+    .await;
+    wait_for("the server to have the client again", || {
+        let events = server_events.lock().unwrap();
+        let joins = events
+            .iter()
+            .filter(|e| **e == CoreEvent::ConnectedClients(vec!["laptop".into()]))
+            .count();
+        joins >= 2 && events.last() == Some(&CoreEvent::ConnectedClients(vec!["laptop".into()]))
+    })
+    .await;
+
+    client.abort();
+    proxy.abort();
+    server.abort();
 }

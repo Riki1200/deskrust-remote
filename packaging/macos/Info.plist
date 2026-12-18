@@ -24,6 +24,8 @@
     <true/>
     <key>NSLocalNetworkUsageDescription</key>
     <string>DeskRust Remote connects to your other computers on this network to share the keyboard, mouse and clipboard.</string>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>DeskRust Remote connects to your other computers over Bluetooth when the network does not reach them.</string>
     <key>NSAppleEventsUsageDescription</key>
     <string>DeskRust Remote shares this Mac's keyboard and mouse with your other computers.</string>
 </dict>

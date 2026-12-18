@@ -24,6 +24,59 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, ReadBuf, Rea
 use tokio::net::{TcpListener, TcpStream, ToSocketAddrs};
 use tokio_rustls::{TlsAcceptor, TlsConnector};
 
+/// Any byte stream a connection can run over: TCP, or a Bluetooth channel.
+pub trait Io: AsyncRead + AsyncWrite + Send + Unpin {}
+impl<T: AsyncRead + AsyncWrite + Send + Unpin> Io for T {}
+
+/// A boxed [`Io`].
+pub type BoxIo = Box<dyn Io>;
+
+/// Who is at the other end.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Peer {
+    Tcp(SocketAddr),
+    /// A Bluetooth device, by its address (`AA:BB:CC:DD:EE:FF`).
+    Bluetooth(String),
+}
+
+impl Peer {
+    /// The socket address, for a TCP peer.
+    #[must_use]
+    pub fn socket_addr(&self) -> Option<SocketAddr> {
+        match self {
+            Self::Tcp(a) => Some(*a),
+            Self::Bluetooth(_) => None,
+        }
+    }
+
+    #[must_use]
+    pub fn is_bluetooth(&self) -> bool {
+        matches!(self, Self::Bluetooth(_))
+    }
+}
+
+impl fmt::Display for Peer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Tcp(a) => write!(f, "{a}"),
+            Self::Bluetooth(a) => write!(f, "{a} (Bluetooth)"),
+        }
+    }
+}
+
+/// What [`Dialer::dial`] returns.
+pub type DialFuture<'a> = Pin<Box<dyn Future<Output = io::Result<(BoxIo, Peer)>> + Send + 'a>>;
+
+/// Opens a byte stream to the server another way than TCP (Bluetooth).
+/// The client tries it when the network fails.
+pub trait Dialer: Send + Sync + fmt::Debug {
+    /// What to call the server in logs and in the TLS server name.
+    fn describe(&self) -> String;
+
+    /// Open the stream.
+    fn dial(&self) -> DialFuture<'_>;
+}
+
 /// Time allowed for TCP connect plus TLS handshake.
 pub const DEFAULT_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -121,11 +174,20 @@ impl From<EncodeError> for NetError {
 }
 
 /// Byte stream, plain or TLS.
-#[derive(Debug)]
 pub enum Stream {
-    Plain(TcpStream),
-    Client(Box<tokio_rustls::client::TlsStream<TcpStream>>),
-    Server(Box<tokio_rustls::server::TlsStream<TcpStream>>),
+    Plain(BoxIo),
+    Client(Box<tokio_rustls::client::TlsStream<BoxIo>>),
+    Server(Box<tokio_rustls::server::TlsStream<BoxIo>>),
+}
+
+impl fmt::Debug for Stream {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Plain(_) => "Stream::Plain",
+            Self::Client(_) => "Stream::Client",
+            Self::Server(_) => "Stream::Server",
+        })
+    }
 }
 
 impl AsyncRead for Stream {
@@ -231,28 +293,55 @@ pub async fn connect(
     with_timeout(timeout, async {
         let tcp = TcpStream::connect(addr).await?;
         tcp.set_nodelay(true)?;
-        let peer_addr = tcp.peer_addr()?;
-        match security {
-            ClientSecurity::PlainText => Ok(Connection::new(Stream::Plain(tcp), peer_addr, None)),
-            ClientSecurity::Tls {
-                identity,
-                trusted_servers,
-            } => {
-                let config = Arc::new(tls::client_config(identity)?);
-                let tls = TlsConnector::from(config)
-                    .connect(server_name(host), tcp)
-                    .await?;
-                let cert = tls.get_ref().1.peer_certificates().and_then(|c| c.first());
-                let fp = check_trusted(cert.map(|c| c.as_ref()), trusted_servers)?;
-                Ok(Connection::new(
-                    Stream::Client(Box::new(tls)),
-                    peer_addr,
-                    Some(fp),
-                ))
-            }
-        }
+        let peer = Peer::Tcp(tcp.peer_addr()?);
+        let local = tcp.local_addr().ok();
+        secure_client(Box::new(tcp), peer, local, host, security).await
     })
     .await
+}
+
+/// Like [`connect`], over a stream opened another way (Bluetooth): TLS and
+/// the fingerprint check run exactly as over TCP.
+///
+/// # Errors
+/// As [`connect`].
+pub async fn connect_over(
+    io: BoxIo,
+    peer: Peer,
+    host: &str,
+    security: &ClientSecurity,
+    timeout: Duration,
+) -> Result<Connection, NetError> {
+    with_timeout(timeout, secure_client(io, peer, None, host, security)).await
+}
+
+async fn secure_client(
+    io: BoxIo,
+    peer: Peer,
+    local: Option<SocketAddr>,
+    host: &str,
+    security: &ClientSecurity,
+) -> Result<Connection, NetError> {
+    match security {
+        ClientSecurity::PlainText => Ok(Connection::new(Stream::Plain(io), peer, local, None)),
+        ClientSecurity::Tls {
+            identity,
+            trusted_servers,
+        } => {
+            let config = Arc::new(tls::client_config(identity)?);
+            let tls = TlsConnector::from(config)
+                .connect(server_name(host), io)
+                .await?;
+            let cert = tls.get_ref().1.peer_certificates().and_then(|c| c.first());
+            let fp = check_trusted(cert.map(|c| c.as_ref()), trusted_servers)?;
+            Ok(Connection::new(
+                Stream::Client(Box::new(tls)),
+                peer,
+                local,
+                Some(fp),
+            ))
+        }
+    }
 }
 
 /// A listening socket.
@@ -278,15 +367,16 @@ impl fmt::Debug for Listener {
 /// Run [`Incoming::handshake`] in its own task so a slow peer cannot stall
 /// the accept loop.
 pub struct Incoming {
-    tcp: TcpStream,
-    peer_addr: SocketAddr,
+    io: BoxIo,
+    peer: Peer,
+    local: Option<SocketAddr>,
     tls: Option<(TlsAcceptor, Option<PathBuf>)>,
 }
 
 impl fmt::Debug for Incoming {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Incoming")
-            .field("peer_addr", &self.peer_addr)
+            .field("peer", &self.peer)
             .field("tls", &self.tls.is_some())
             .finish()
     }
@@ -330,17 +420,31 @@ impl Listener {
     pub async fn accept(&self) -> io::Result<Incoming> {
         let (tcp, peer_addr) = self.tcp.accept().await?;
         tcp.set_nodelay(true)?;
+        let local = tcp.local_addr().ok();
         Ok(Incoming {
-            tcp,
-            peer_addr,
+            io: Box::new(tcp),
+            peer: Peer::Tcp(peer_addr),
+            local,
             tls: self.tls.clone(),
         })
+    }
+
+    /// A stream accepted another way (Bluetooth), to be secured with this
+    /// listener's TLS settings.
+    #[must_use]
+    pub fn incoming_from(&self, io: BoxIo, peer: Peer) -> Incoming {
+        Incoming {
+            io,
+            peer,
+            local: None,
+            tls: self.tls.clone(),
+        }
     }
 }
 
 impl Incoming {
-    pub fn peer_addr(&self) -> SocketAddr {
-        self.peer_addr
+    pub fn peer(&self) -> &Peer {
+        &self.peer
     }
 
     /// TLS handshake and client fingerprint check, as configured.
@@ -351,13 +455,14 @@ impl Incoming {
     pub async fn handshake(self, timeout: Duration) -> Result<Connection, NetError> {
         let Some((acceptor, trusted)) = self.tls else {
             return Ok(Connection::new(
-                Stream::Plain(self.tcp),
-                self.peer_addr,
+                Stream::Plain(self.io),
+                self.peer,
+                self.local,
                 None,
             ));
         };
         with_timeout(timeout, async {
-            let tls = acceptor.accept(self.tcp).await?;
+            let tls = acceptor.accept(self.io).await?;
             let fp = match &trusted {
                 Some(path) => {
                     let cert = tls.get_ref().1.peer_certificates().and_then(|c| c.first());
@@ -367,7 +472,8 @@ impl Incoming {
             };
             Ok(Connection::new(
                 Stream::Server(Box::new(tls)),
-                self.peer_addr,
+                self.peer,
+                self.local,
                 fp,
             ))
         })
@@ -477,7 +583,7 @@ impl FrameWriter {
 pub struct Connection {
     pub reader: FrameReader,
     pub writer: FrameWriter,
-    peer_addr: SocketAddr,
+    peer: Peer,
     local_addr: Option<SocketAddr>,
     peer_fingerprint: Option<Fingerprint>,
     tls_version: Option<&'static str>,
@@ -498,14 +604,13 @@ fn tls_version(stream: &Stream) -> Option<&'static str> {
 }
 
 impl Connection {
-    fn new(stream: Stream, peer_addr: SocketAddr, peer_fingerprint: Option<Fingerprint>) -> Self {
+    fn new(
+        stream: Stream,
+        peer: Peer,
+        local_addr: Option<SocketAddr>,
+        peer_fingerprint: Option<Fingerprint>,
+    ) -> Self {
         let tls_version = tls_version(&stream);
-        let local_addr = match &stream {
-            Stream::Plain(s) => s.local_addr(),
-            Stream::Client(s) => s.get_ref().0.local_addr(),
-            Stream::Server(s) => s.get_ref().0.local_addr(),
-        }
-        .ok();
         let (r, w) = tokio::io::split(stream);
         Self {
             reader: FrameReader {
@@ -514,16 +619,11 @@ impl Connection {
                 buf: vec![0; READ_CHUNK].into_boxed_slice(),
             },
             writer: FrameWriter { half: w },
-            peer_addr,
+            peer,
             local_addr,
             peer_fingerprint,
             tls_version,
         }
-    }
-
-    /// Our end of the connection, for [`crate::netwatch`].
-    pub fn local_addr(&self) -> Option<SocketAddr> {
-        self.local_addr
     }
 
     /// `TLSv1.3` or `TLSv1.2`; `None` for a plain connection.
@@ -531,8 +631,13 @@ impl Connection {
         self.tls_version
     }
 
-    pub fn peer_addr(&self) -> SocketAddr {
-        self.peer_addr
+    pub fn peer(&self) -> &Peer {
+        &self.peer
+    }
+
+    /// Both ends' socket addresses, for a TCP connection.
+    pub fn socket_addrs(&self) -> Option<(SocketAddr, SocketAddr)> {
+        Some((self.local_addr?, self.peer.socket_addr()?))
     }
 
     /// Fingerprint of the peer, when it was checked.

@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 deskrust-config = { path = "../deskrust-config" }
+deskrust-bluetooth = { path = "../deskrust-bluetooth" }
 deskrust-ipc = { path = "../deskrust-ipc" }
 deskrust-net = { path = "../deskrust-net" }
 deskrust-protocol = { path = "../deskrust-protocol" }

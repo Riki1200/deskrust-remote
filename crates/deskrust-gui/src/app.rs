@@ -87,6 +87,8 @@ struct Status {
     waiting_permission: bool,
     /// Client: why the last connection attempt failed.
     problem: Option<ConnectProblem>,
+    /// Client: what the connection runs over, once connected.
+    transport: Option<deskrust_ipc::Transport>,
 }
 
 #[derive(Debug)]
@@ -143,6 +145,7 @@ pub(crate) struct App {
     mode: Mode,
     computer_name: String,
     remote_host: String,
+    bluetooth: crate::bluetooth::BluetoothForm,
     core: CoreProcess,
     events: Receiver<Event>,
     tray_actions: Receiver<tray::Action>,
@@ -242,6 +245,7 @@ impl App {
         let mut app = Self {
             computer_name: settings.computer_name(),
             remote_host: settings.client().remote_host,
+            bluetooth: crate::bluetooth::BluetoothForm::from_settings(&settings),
             mode,
             settings,
             settings_path,
@@ -345,7 +349,9 @@ impl App {
         }
         let mode = self.mode;
         let remote = self.remote_host.trim().to_owned();
+        let bluetooth = &self.bluetooth;
         edit_settings_file(&self.settings_path, |ed| {
+            bluetooth.save(ed);
             ed.set("core/computerName", name.as_str());
             ed.set(
                 "core/coreMode",
@@ -500,12 +506,14 @@ impl App {
                 }
                 if s == ConnectionState::Disconnected {
                     self.status.tls = None;
+                    self.status.transport = None;
                 }
             }
             CoreEvent::RetryIn(secs) => self.status.retry_in = Some(secs),
             CoreEvent::ConnectFailed(p) => self.status.problem = Some(p),
             CoreEvent::WaitingForPermission => self.status.waiting_permission = true,
             CoreEvent::SecureSocket(v) => self.status.tls = Some(v),
+            CoreEvent::Transport(t) => self.status.transport = Some(t),
             CoreEvent::ConnectedClients(names) => self.status.clients = names,
             CoreEvent::ConnectionRefused(reason) => {
                 let why = match reason {
@@ -716,6 +724,9 @@ impl App {
                 }
                 Mode::Client => {
                     parts.push(format!("{} {}", tr("Server:"), self.remote_host.trim()));
+                    if s.transport == Some(deskrust_ipc::Transport::Bluetooth) {
+                        parts.push(tr("over Bluetooth").to_owned());
+                    }
                     if let (
                         Some(secs),
                         Some(ConnectionState::Disconnected | ConnectionState::Connecting),
@@ -903,6 +914,7 @@ impl App {
                         }
                     });
                 }
+                self.bluetooth.server_ui(ui, running);
             }),
             Mode::Client => theme::card(ui, |ui| {
                 theme::card_title(
@@ -918,6 +930,7 @@ impl App {
                             .desired_width(f32::INFINITY),
                     );
                 });
+                self.bluetooth.client_ui(ui, running);
             }),
         }
 

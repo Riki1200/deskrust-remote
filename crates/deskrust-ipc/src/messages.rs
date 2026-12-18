@@ -74,6 +74,34 @@ impl ConnectionRefusal {
     }
 }
 
+/// What a connection runs over. Rust core only.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Transport {
+    /// Wi-Fi or cable (TCP). The default and the first choice.
+    Network,
+    /// Bluetooth, when the network does not reach the other computer.
+    Bluetooth,
+}
+
+impl Transport {
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Network => "network",
+            Self::Bluetooth => "bluetooth",
+        }
+    }
+
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "network" => Some(Self::Network),
+            "bluetooth" => Some(Self::Bluetooth),
+            _ => None,
+        }
+    }
+}
+
 /// Why connecting to the server failed, so the GUI can say what to check.
 /// Rust core only: the Qt GUI shows these lines as unknown and moves on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -133,6 +161,9 @@ pub enum CoreEvent {
     /// The desktop is asking the user to allow sharing (a Wayland portal
     /// dialog); nothing happens until they answer (Rust core only).
     WaitingForPermission,
+    /// Client side: what the connection to the server runs over, sent once
+    /// it is up (Rust core only).
+    Transport(Transport),
     /// Client side: keyboard layouts the server has and this computer lacks.
     MissingKeyboardLayouts(String),
     /// SHA-256 of the peer certificate, upper-case hex without separators,
@@ -160,6 +191,7 @@ impl CoreEvent {
             Self::RetryIn(secs) => Line::with_args("retryIn", secs.to_string()),
             Self::ConnectFailed(p) => Line::with_args("connectFailed", p.key()),
             Self::WaitingForPermission => Line::new("waitingForPermission"),
+            Self::Transport(t) => Line::with_args("transport", t.key()),
             Self::MissingKeyboardLayouts(l) => {
                 Line::with_args("missingKeyboardLayouts", l.as_str())
             }
@@ -193,6 +225,7 @@ impl CoreEvent {
                 .map(Self::RetryIn),
             "connectFailed" => ConnectProblem::from_key(args).map(Self::ConnectFailed),
             "waitingForPermission" => Some(Self::WaitingForPermission),
+            "transport" => Transport::from_key(args).map(Self::Transport),
             "missingKeyboardLayouts" => Some(Self::MissingKeyboardLayouts(args.to_owned())),
             "peerFingerprint" => Some(Self::PeerFingerprint(args.to_owned())),
             "secureSocket" => Some(Self::SecureSocket(args.to_owned())),
@@ -299,6 +332,8 @@ mod tests {
             CoreEvent::ConnectFailed(ConnectProblem::Unreachable),
             CoreEvent::ConnectFailed(ConnectProblem::NameNotFound),
             CoreEvent::WaitingForPermission,
+            CoreEvent::Transport(Transport::Network),
+            CoreEvent::Transport(Transport::Bluetooth),
             CoreEvent::MissingKeyboardLayouts("de, fr".into()),
             CoreEvent::PeerFingerprint("AB01".into()),
             CoreEvent::SecureSocket("TLSv1.3".into()),

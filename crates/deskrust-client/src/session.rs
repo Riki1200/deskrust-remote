@@ -68,8 +68,7 @@ pub async fn run_session<S: ClientScreen + ?Sized>(
     notify: &Notifier,
 ) -> SessionEnd {
     let lost = deskrust_net::netwatch::path_lost(
-        conn.local_addr(),
-        conn.peer_addr(),
+        conn.socket_addrs(),
         deskrust_net::netwatch::Watch::Route,
     );
     let (mut rx, mut tx) = conn.split();

@@ -6,6 +6,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod bluetooth;
 mod core;
 mod i18n;
 mod layout_editor;
