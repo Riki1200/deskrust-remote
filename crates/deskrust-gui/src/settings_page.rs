@@ -48,6 +48,8 @@ pub(crate) struct Form {
     x_scale: f64,
     dynamic_retry: bool,
     language_sync: bool,
+    own_layout: bool,
+    ctrl_as_command: bool,
 }
 
 fn str_or(settings: &Settings, key: &str, default: &str) -> String {
@@ -101,6 +103,8 @@ impl Form {
             x_scale: client.x_scroll_scale,
             dynamic_retry: client.dynamic_connection_retry,
             language_sync: client.language_sync,
+            own_layout: client.own_keyboard_layout,
+            ctrl_as_command: client.ctrl_as_command,
         }
     }
 
@@ -136,6 +140,8 @@ impl Form {
         ed.set("client/xScrollScale", format!("{}", self.x_scale));
         ed.set("client/dynamicConnectionInterval", self.dynamic_retry);
         ed.set("client/languageSync", self.language_sync);
+        ed.set("client/ownKeyboardLayout", self.own_layout);
+        ed.set("client/ctrlAsCommand", self.ctrl_as_command);
     }
 }
 
@@ -337,6 +343,11 @@ impl SettingsPage {
                     tr("Slow down reconnection attempts after 5 minutes"),
                 );
                 ui.checkbox(&mut f.language_sync, tr("Use the server's keyboard layout"));
+                // Only a Mac client types with its own layout and has
+                // Command; elsewhere these would do nothing.
+                if cfg!(target_os = "macos") {
+                    mac_keyboard(ui, f);
+                }
             });
         };
         if theme::is_narrow(ui) {
@@ -412,6 +423,41 @@ impl SettingsPage {
         });
         outcome
     }
+}
+
+/// This Mac's own keyboard choices, set here and not on the server.
+fn mac_keyboard(ui: &mut egui::Ui, f: &mut Form) {
+    let p = theme::pal(ui);
+    ui.add_space(10.0);
+    ui.label(
+        egui::RichText::new(tr("KEYBOARD OF THIS MAC"))
+            .size(11.5)
+            .color(p.dim),
+    );
+    ui.checkbox(
+        &mut f.own_layout,
+        tr("Type with this Mac's keyboard layout"),
+    );
+    hint(
+        ui,
+        tr(
+            "Each key types what it types on this Mac, as if the keyboard were plugged in here. Needs DeskRust Remote on the server; with Deskflow, the server's characters are typed.",
+        ),
+    );
+    ui.checkbox(&mut f.ctrl_as_command, tr("Ctrl works as Command"));
+    hint(
+        ui,
+        tr(
+            "For a PC keyboard: Ctrl+C, Ctrl+V and the other shortcuts work as ⌘C, ⌘V on this Mac, and the Windows key works as Control. While it is on, the server's modifier settings for this computer are ignored.",
+        ),
+    );
+}
+
+fn hint(ui: &mut egui::Ui, text: &str) {
+    let p = theme::pal(ui);
+    ui.indent(text, |ui| {
+        ui.label(egui::RichText::new(text).size(12.0).color(p.dim));
+    });
 }
 
 #[cfg(test)]

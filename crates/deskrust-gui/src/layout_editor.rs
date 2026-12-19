@@ -838,25 +838,16 @@ impl LayoutEditor {
             let mut sections = |cols: &mut [egui::Ui]| {
                 let (i1, i2) = if cols.len() == 1 { (0, 0) } else { (1, 2) };
                 theme::overline(&mut cols[0], tr("Modifier keys"));
-                // Mac shortcuts: Ctrl+C on this keyboard becomes Command+C
-                // there, and the Super (Windows) key becomes Control.
-                let mut mac = c.modifier_ctrl == modifier_id::SUPER
-                    && c.modifier_super == modifier_id::CONTROL;
-                if cols[0]
-                    .checkbox(&mut mac, tr("Ctrl works as Command (Mac)"))
-                    .on_hover_text(tr(
-                        "For a Mac: Ctrl+C, Ctrl+V and other shortcuts work as Command+C, Command+V. The Super (Windows) key becomes Control.",
+                // A Mac decides Ctrl/Command itself (its own Settings); two
+                // places setting it would cancel each other out.
+                let dim = theme::pal(&cols[0]).dim;
+                cols[0].label(
+                    egui::RichText::new(tr(
+                        "A Mac with DeskRust Remote sets Ctrl and Command itself: Settings → Keyboard of this Mac, on the Mac.",
                     ))
-                    .changed()
-                {
-                    let (ctrl, sup) = if mac {
-                        (modifier_id::SUPER, modifier_id::CONTROL)
-                    } else {
-                        (modifier_id::CONTROL, modifier_id::SUPER)
-                    };
-                    c.modifier_ctrl = ctrl;
-                    c.modifier_super = sup;
-                }
+                    .size(12.0)
+                    .color(dim),
+                );
                 cols[0].add_space(4.0);
                 egui::Grid::new("modifier-grid")
                     .spacing(egui::vec2(8.0, 6.0))

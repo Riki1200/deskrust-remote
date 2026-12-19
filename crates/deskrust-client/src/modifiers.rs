@@ -46,6 +46,16 @@ impl Default for ModifierMap {
 }
 
 impl ModifierMap {
+    /// Control and Super swapped: on a Mac, a PC keyboard's Ctrl works as
+    /// Command (Ctrl+C copies) and its Windows key as Control.
+    #[must_use]
+    pub fn ctrl_as_command() -> Self {
+        let mut m = Self::default();
+        m.0[modifier_id::CONTROL as usize] = modifier_id::SUPER as usize;
+        m.0[modifier_id::SUPER as usize] = modifier_id::CONTROL as usize;
+        m
+    }
+
     /// Apply one `DSOP` pair; `false` if it is not a modifier option.
     pub fn apply_option(&mut self, id: options::OptionId, value: OptionValue) -> bool {
         let from = match id {
@@ -102,6 +112,17 @@ impl ModifierMap {
 mod tests {
     use super::*;
     use deskrust_protocol::keys::MOD_CAPS_LOCK;
+
+    #[test]
+    fn ctrl_as_command_swaps_control_and_super() {
+        let m = ModifierMap::ctrl_as_command();
+        assert_eq!(m.key(KEY_CONTROL_L), KEY_SUPER_L);
+        assert_eq!(m.key(KEY_CONTROL_R), KEY_SUPER_R);
+        assert_eq!(m.key(KEY_SUPER_L), KEY_CONTROL_L);
+        assert_eq!(m.key(KEY_ALT_L), KEY_ALT_L);
+        assert_eq!(m.mask(MOD_CONTROL | MOD_SHIFT), MOD_SUPER | MOD_SHIFT);
+        assert_eq!(m.mask(MOD_SUPER), MOD_CONTROL);
+    }
 
     #[test]
     fn identity_by_default() {

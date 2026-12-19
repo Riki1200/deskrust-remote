@@ -58,8 +58,8 @@ The server's layout, drawn as a desk seen from above:
   to free places.
 
 Under the desk, the selected computer's card: name, aliases, modifier-key
-remapping (with a **Ctrl works as Command (Mac)** switch, so Ctrl+C and
-Ctrl+V copy and paste on a Mac), switch-from-corners and the half-duplex and X11 fixes. **Remove**
+remapping (a Mac with DeskRust Remote ignores it and decides Ctrl and
+Command itself, see Settings), switch-from-corners and the half-duplex and X11 fixes. **Remove**
 takes it out of the layout. **Hotkeys and options** holds the lines of the
 server's `options` section, checked with the core's own parser before
 saving; an external layout file can be used instead of the grid.
@@ -114,6 +114,20 @@ protocol, TLS, ask before trusting, new certificate), **Server** and
 **Client** options (side by side when there is room), and **Trusted
 computers**, where each signature is shown by its short code and can be
 forgotten. Saving restarts the core if it is running.
+
+On a Mac, the **Client** card ends with **Keyboard of this Mac**, settings
+that belong to the Mac and not to the server:
+
+- **Type with this Mac's keyboard layout** (on by default): each key of
+  the server's keyboard types what the same key types on this Mac, with
+  the Mac's input source, dead keys and Option characters. It needs
+  DeskRust Remote on the server, which says which system it runs; with
+  Deskflow the server's characters are typed as before.
+- **Ctrl works as Command** (on by default): with a PC keyboard, Ctrl+C,
+  Ctrl+V and the other shortcuts work as ⌘C, ⌘V, and the Windows key as
+  Control. While it is on, the server's modifier remapping for this
+  computer is ignored, so the two cannot cancel each other out. It does
+  nothing when the server is a Mac.
 
 ### Log
 

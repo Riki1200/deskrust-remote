@@ -332,6 +332,10 @@ async fn client_mode(settings: &Settings, dry_run: bool, notify: &Notifier) -> u
                 y_scale: client.y_scroll_scale,
             },
             hello_timeout: Duration::from_secs(30),
+            keyboard: deskrust_client::KeyboardSettings {
+                own_layout: client.own_keyboard_layout,
+                ctrl_as_command: client.ctrl_as_command,
+            },
         },
         dynamic_retry: client.dynamic_connection_retry,
         connect_timeout: Duration::from_secs(15),

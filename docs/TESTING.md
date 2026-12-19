@@ -260,6 +260,15 @@ Test in a text editor on C, with the keyboard layout you normally use.
 - [ ] **K9** Pressing a key while crossing the edge does not leave it stuck
       on either computer.
 - [ ] **K10** The Super / Windows / ⌘ key.
+- [ ] **K11** (Mac as C, with Fedora or Windows as S) Give S and the Mac
+      **different** layouts. With **Type with this Mac's keyboard layout**
+      on (Settings → Keyboard of this Mac; the Log says "typing with this
+      Mac's keyboard layout"), each key types what it types on the Mac's
+      own keyboard. Turned off, the Mac types S's characters.
+- [ ] **K12** (Mac as C) With **Ctrl works as Command** on, Ctrl+C / Ctrl+V
+      copy and paste on the Mac and the Windows key works as Control;
+      turned off, Ctrl is Control and the Windows key is ⌘. Nothing on S's
+      Screens page changes this.
 
 ### P — Clipboard
 

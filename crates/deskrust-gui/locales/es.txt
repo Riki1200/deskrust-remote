@@ -712,12 +712,6 @@
 > Another copy is already sharing on this computer. Close the other window (look in the tray too), then press Start here. If none is open, end the leftover program: pkill -f deskrust-remote-core (Mac or Linux) or Task Manager (Windows).
 < Otra copia ya está compartiendo en este equipo. Cierra la otra ventana (mira también en la bandeja del sistema) y luego pulsa Iniciar aquí. Si no hay ninguna abierta, termina el programa que quedó: pkill -f deskrust-remote-core (Mac o Linux) o el Administrador de tareas (Windows).
 
-> Ctrl works as Command (Mac)
-< Ctrl funciona como Comando (Mac)
-
-> For a Mac: Ctrl+C, Ctrl+V and other shortcuts work as Command+C, Command+V. The Super (Windows) key becomes Control.
-< Para un Mac: Ctrl+C, Ctrl+V y los demás atajos funcionan como Comando+C, Comando+V. La tecla Super (Windows) pasa a ser Control.
-
 > Cable
 < Cable
 
@@ -768,3 +762,21 @@
 
 > plugged in
 < enchufado
+
+> KEYBOARD OF THIS MAC
+< TECLADO DE ESTE MAC
+
+> Type with this Mac's keyboard layout
+< Escribir con la distribución de teclado de este Mac
+
+> Each key types what it types on this Mac, as if the keyboard were plugged in here. Needs DeskRust Remote on the server; with Deskflow, the server's characters are typed.
+< Cada tecla escribe lo que escribe en este Mac, como si el teclado estuviera conectado aquí. Necesita DeskRust Remote en el servidor; con Deskflow se escriben los caracteres del servidor.
+
+> Ctrl works as Command
+< Ctrl funciona como Comando
+
+> For a PC keyboard: Ctrl+C, Ctrl+V and the other shortcuts work as ⌘C, ⌘V on this Mac, and the Windows key works as Control. While it is on, the server's modifier settings for this computer are ignored.
+< Para un teclado de PC: Ctrl+C, Ctrl+V y los demás atajos funcionan como ⌘C, ⌘V en este Mac, y la tecla Windows funciona como Control. Mientras esté activado, se ignoran los ajustes de modificadores que el servidor tenga para este equipo.
+
+> A Mac with DeskRust Remote sets Ctrl and Command itself: Settings → Keyboard of this Mac, on the Mac.
+< Un Mac con DeskRust Remote decide Ctrl y Comando por sí mismo: Ajustes → Teclado de este Mac, en el Mac.

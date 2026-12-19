@@ -22,6 +22,7 @@ pub mod macos;
 pub mod move_check;
 #[cfg(windows)]
 pub mod mswin;
+pub mod phys_keys;
 mod recording;
 pub mod win_keys;
 #[cfg(all(unix, not(target_os = "macos"), feature = "x11"))]
@@ -129,6 +130,12 @@ pub trait ClientScreen: Send {
     fn languages(&self) -> Vec<String> {
         Vec::new()
     }
+
+    /// Type the server's physical keys with this computer's own layout,
+    /// reading `KeyButton`s numbered as `origin` says; `None` goes back to
+    /// typing the characters the server sends. Backends that cannot do it
+    /// ignore this.
+    fn physical_keys(&mut self, _origin: Option<phys_keys::KeyOrigin>) {}
 }
 
 /// Edges of the primary screen that lead to another screen (C++

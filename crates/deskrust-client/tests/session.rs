@@ -223,7 +223,10 @@ async fn full_session_against_scripted_server() {
     }));
     assert!(log.contains(&Recorded::MouseWheel(0, 120)));
     assert!(log.contains(&Recorded::SetClipboard(0, text.clone())));
-    assert_eq!(log.first(), Some(&Recorded::ResetOptions));
+    // A session starts typing the server's characters, until the server
+    // says which system it runs (this scripted one never does).
+    assert_eq!(log.first(), Some(&Recorded::PhysicalKeys(None)));
+    assert_eq!(log.get(1), Some(&Recorded::ResetOptions));
     assert!(log.contains(&Recorded::Enable));
     assert_eq!(log.last(), Some(&Recorded::Disable));
     assert!(

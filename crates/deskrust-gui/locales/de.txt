@@ -712,12 +712,6 @@
 > Another copy is already sharing on this computer. Close the other window (look in the tray too), then press Start here. If none is open, end the leftover program: pkill -f deskrust-remote-core (Mac or Linux) or Task Manager (Windows).
 < Eine andere Kopie teilt bereits auf diesem Computer. Schließe das andere Fenster (sieh auch im Infobereich nach) und drücke dann hier auf Starten. Wenn keines offen ist, beende das übrig gebliebene Programm: pkill -f deskrust-remote-core (Mac oder Linux) oder den Task-Manager (Windows).
 
-> Ctrl works as Command (Mac)
-< Strg wirkt als Befehlstaste (Mac)
-
-> For a Mac: Ctrl+C, Ctrl+V and other shortcuts work as Command+C, Command+V. The Super (Windows) key becomes Control.
-< Für einen Mac: Strg+C, Strg+V und andere Kurzbefehle wirken als Befehl+C, Befehl+V. Die Super-Taste (Windows) wird zu Control.
-
 > Cable
 < Kabel
 
@@ -768,3 +762,21 @@
 
 > plugged in
 < am Netz
+
+> KEYBOARD OF THIS MAC
+< TASTATUR DIESES MAC
+
+> Type with this Mac's keyboard layout
+< Mit der Tastaturbelegung dieses Mac tippen
+
+> Each key types what it types on this Mac, as if the keyboard were plugged in here. Needs DeskRust Remote on the server; with Deskflow, the server's characters are typed.
+< Jede Taste tippt, was sie auf diesem Mac tippt, als wäre die Tastatur hier angeschlossen. Braucht DeskRust Remote auf dem Server; mit Deskflow werden die Zeichen des Servers getippt.
+
+> Ctrl works as Command
+< Strg funktioniert als Befehlstaste
+
+> For a PC keyboard: Ctrl+C, Ctrl+V and the other shortcuts work as ⌘C, ⌘V on this Mac, and the Windows key works as Control. While it is on, the server's modifier settings for this computer are ignored.
+< Für eine PC-Tastatur: Strg+C, Strg+V und die anderen Kurzbefehle funktionieren auf diesem Mac als ⌘C, ⌘V, und die Windows-Taste als Control. Solange das aktiv ist, werden die Modifikator-Einstellungen des Servers für diesen Computer ignoriert.
+
+> A Mac with DeskRust Remote sets Ctrl and Command itself: Settings → Keyboard of this Mac, on the Mac.
+< Ein Mac mit DeskRust Remote legt Strg und Befehlstaste selbst fest: Einstellungen → Tastatur dieses Mac, auf dem Mac.

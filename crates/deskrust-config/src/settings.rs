@@ -380,6 +380,10 @@ pub struct ClientSettings {
     pub language_sync: bool,
     /// Portal restore token for the Wayland remote-desktop session.
     pub xdp_restore_token: String,
+    /// Type with this computer's own keyboard layout (Rust only).
+    pub own_keyboard_layout: bool,
+    /// On a Mac: a PC keyboard's Ctrl works as Command (Rust only).
+    pub ctrl_as_command: bool,
 }
 
 /// `[bluetooth]` settings (Rust only): the fallback when the network does
@@ -693,6 +697,8 @@ impl Settings {
             x_scroll_scale: self.f64_or("client/xScrollScale", 1.0),
             language_sync: self.bool_or("client/languageSync", false),
             xdp_restore_token: self.string_or("client/xdpRestoreToken", ""),
+            own_keyboard_layout: self.bool_or("client/ownKeyboardLayout", true),
+            ctrl_as_command: self.bool_or("client/ctrlAsCommand", true),
         }
     }
 

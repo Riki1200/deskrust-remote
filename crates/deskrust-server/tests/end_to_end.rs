@@ -151,6 +151,7 @@ async fn server_and_client_share_input_and_clipboard() {
             name: "laptop".into(),
             scroll: ScrollSettings::default(),
             hello_timeout: Duration::from_secs(10),
+            keyboard: deskrust_client::KeyboardSettings::default(),
         },
         dynamic_retry: false,
         connect_timeout: Duration::from_secs(5),
@@ -194,6 +195,16 @@ async fn server_and_client_share_input_and_clipboard() {
     .await;
     wait_for("the client to know about the server", || {
         has_about(&client_notes.lock().unwrap(), 1920)
+    })
+    .await;
+    // Knowing the server's system, the client types its physical keys
+    // with its own layout.
+    let origin =
+        deskrust_platform::phys_keys::KeyOrigin::of(deskrust_protocol::about::System::this());
+    wait_for("the client to type with its own layout", || {
+        log.lock()
+            .unwrap()
+            .contains(&Recorded::PhysicalKeys(origin))
     })
     .await;
     wait_for("the client to warn about the missing layout", || {
@@ -392,6 +403,7 @@ async fn fallback_when_the_network_fails_and_back_when_it_returns() {
             name: "laptop".into(),
             scroll: ScrollSettings::default(),
             hello_timeout: Duration::from_secs(10),
+            keyboard: deskrust_client::KeyboardSettings::default(),
         },
         dynamic_retry: false,
         connect_timeout: Duration::from_secs(5),

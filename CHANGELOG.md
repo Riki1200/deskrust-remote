@@ -2,7 +2,19 @@
 
 ## v0.1.13 — 2026-12-19
 
-The mouse on the Mac after an update.
+The mouse on the Mac after an update, and the Mac keeps its own keyboard.
+
+- **A Mac types with its own keyboard layout.** With a DeskRust server, a
+  Mac client presses the same physical key the server's user pressed and
+  lets the Mac's input source decide the character: a key types what it
+  types on the Mac's own keyboard, dead keys and Option characters
+  included. Before, the Mac typed the characters the server's layout made,
+  so symbols came out wrong when the two layouts differ. With a Deskflow
+  server, the server's characters are typed as before.
+- **Ctrl works as Command is set on the Mac** (Settings → Keyboard of this
+  Mac, on by default), no longer on the server's Screens page. While it is
+  on, the Mac ignores the server's modifier remapping, so the two settings
+  can no longer cancel each other out.
 
 - **Start stops a leftover core first.** A core left running (the app
   closed without stopping it, crashed, or replaced by an update while it

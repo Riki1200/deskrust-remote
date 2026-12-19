@@ -21,8 +21,9 @@
 pub(crate) mod sys;
 
 use crate::mac_keys::{
-    button_for_keycode, flag_of_modifier_key, flags, flags_from_mask, key_id_for_keycode,
-    keycode_for_key_id, mask_from_flags, us_char_for_keycode, us_keycode_for_char, wheel_lines,
+    button_for_keycode, flag_of_modifier_key, flags, flags_from_mask, is_modifier_key,
+    key_id_for_keycode, keycode_for_key_id, mask_from_flags, physical_flags, us_char_for_keycode,
+    us_keycode_for_char, wheel_lines,
 };
 use crate::{
     ClientScreen, Rect, ScreenEvent, ScreenEvents, ServerScreen, ServerScreenEvent,
@@ -183,6 +184,8 @@ pub struct MacScreen {
     ours: Arc<AtomicIsize>,
     watcher: Option<Watcher>,
     moves: crate::move_check::MoveCheck,
+    /// Press the server's physical keys and let this Mac's layout type.
+    physical: Option<crate::phys_keys::KeyOrigin>,
 }
 
 impl MacScreen {
@@ -215,7 +218,19 @@ impl MacScreen {
             ours: Arc::new(AtomicIsize::new(-1)),
             watcher: None,
             moves: crate::move_check::MoveCheck::default(),
+            physical: None,
         })
+    }
+
+    /// The Mac key for a server key when typing with this Mac's layout.
+    /// Modifiers go by their key id, which the client may have remapped
+    /// (Ctrl works as Command); every other key by its physical position.
+    fn physical_code(&self, key: KeyId, button: KeyButton) -> Option<u16> {
+        let origin = self.physical?;
+        let by_id = is_modifier_key(key)
+            .then(|| keycode_for_key_id(key))
+            .flatten();
+        by_id.or_else(|| crate::phys_keys::mac_keycode(origin, button))
     }
 
     fn held_button(&self) -> Option<u32> {
@@ -271,6 +286,14 @@ impl ClientScreen for MacScreen {
     }
 
     fn key_down(&mut self, key: KeyId, mask: ModifierMask, button: KeyButton, _language: &str) {
+        if let Some(code) = self.physical_code(key, button) {
+            // This Mac's layout decides what the key types, Caps Lock
+            // included, as with a keyboard plugged in here.
+            let f = physical_flags(mask) | flag_of_modifier_key(code).unwrap_or(0);
+            sys::post_key(code, true, f, None);
+            self.pressed.insert(button, Sent { code, text: None });
+            return;
+        }
         let f = flags_from_mask(mask & !MOD_CAPS_LOCK);
         let sent = if let Some(code) = keycode_for_key_id(key) {
             let f = f | flag_of_modifier_key(code).unwrap_or(0);
@@ -298,6 +321,16 @@ impl ClientScreen for MacScreen {
             return;
         };
         self.pressed.insert(button, sent);
+    }
+
+    fn physical_keys(&mut self, origin: Option<crate::phys_keys::KeyOrigin>) {
+        if origin != self.physical {
+            match origin {
+                Some(o) => log::info!("typing with this Mac's keyboard layout ({o:?} keys)"),
+                None => log::info!("typing the characters the server sends"),
+            }
+        }
+        self.physical = origin;
     }
 
     fn key_repeat(

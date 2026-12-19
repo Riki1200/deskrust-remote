@@ -29,6 +29,9 @@ pub struct SessionConfig {
     pub scroll: ScrollSettings,
     /// How long to wait for the server's hello.
     pub hello_timeout: Duration,
+    /// How this computer's keyboard behaves; its own choice, not the
+    /// server's.
+    pub keyboard: KeyboardSettings,
 }
 
 impl SessionConfig {
@@ -37,6 +40,28 @@ impl SessionConfig {
             name: name.into(),
             scroll: ScrollSettings::default(),
             hello_timeout: Duration::from_secs(30),
+            keyboard: KeyboardSettings::default(),
+        }
+    }
+}
+
+/// This computer's keyboard settings, set on this computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyboardSettings {
+    /// Type the server's physical keys with this computer's layout, when
+    /// the server says which system it runs (DeskRust servers do).
+    pub own_layout: bool,
+    /// On a Mac with a server that is not a Mac: Ctrl works as Command and
+    /// the Windows key as Control. When on, the server's modifier
+    /// remapping is ignored, so the two never cancel each other out.
+    pub ctrl_as_command: bool,
+}
+
+impl Default for KeyboardSettings {
+    fn default() -> Self {
+        Self {
+            own_layout: true,
+            ctrl_as_command: true,
         }
     }
 }
@@ -82,6 +107,9 @@ pub async fn run_session<S: ClientScreen + ?Sized>(
     };
     log::info!("connected to server, protocol 1.{minor}");
     let mut session = Session::new(minor, config.scroll, notify);
+    session.keyboard = config.keyboard;
+    // Until the server says what it is, type its characters.
+    screen.physical_keys(None);
     session.stats_meta = Some(StatsMeta {
         name: config.name.clone(),
         address: peer.to_string(),
@@ -186,7 +214,11 @@ struct Session<'n> {
     pending_rel: Option<(i32, i32)>,
     death_after: Option<Duration>,
     deadline: Option<Instant>,
+    /// The server's modifier remapping (`DSOP`).
     modifiers: ModifierMap,
+    keyboard: KeyboardSettings,
+    /// The server's system, once it says (DeskRust servers only).
+    server_system: Option<deskrust_protocol::about::System>,
     clipboard_enabled: bool,
     /// Limit in KiB, as the server sends it.
     clipboard_max_kib: u64,
@@ -296,6 +328,8 @@ impl<'n> Session<'n> {
             death_after: None,
             deadline: None,
             modifiers: ModifierMap::default(),
+            keyboard: KeyboardSettings::default(),
+            server_system: None,
             clipboard_enabled: true,
             clipboard_max_kib: max_kib,
             assembler: Assembler::new(limit_bytes(max_kib)),
@@ -615,6 +649,14 @@ impl<'n> Session<'n> {
             }
             Message::Unknown { code, payload } if code == deskrust_protocol::about::ABOUT => {
                 if let Some(about) = About::decode(&payload) {
+                    if self.server_system != Some(about.system) {
+                        self.server_system = Some(about.system);
+                        if self.keyboard.own_layout {
+                            screen.physical_keys(deskrust_platform::phys_keys::KeyOrigin::of(
+                                about.system,
+                            ));
+                        }
+                    }
                     self.server_about = Some(about);
                 }
             }
@@ -664,10 +706,21 @@ impl<'n> Session<'n> {
     }
 
     fn translate(&self, key: u16, mask: u16) -> (u32, u32) {
-        (
-            self.modifiers.key(u32::from(key)),
-            self.modifiers.mask(u32::from(mask)),
-        )
+        let map = self.effective_modifiers();
+        (map.key(u32::from(key)), map.mask(u32::from(mask)))
+    }
+
+    /// This Mac's own Ctrl/Command choice when it applies, else the
+    /// server's remapping.
+    fn effective_modifiers(&self) -> ModifierMap {
+        use deskrust_protocol::about::System;
+        let mac_here = System::this() == System::MacOs;
+        let mac_server = self.server_system == Some(System::MacOs);
+        if mac_here && self.keyboard.ctrl_as_command && !mac_server {
+            ModifierMap::ctrl_as_command()
+        } else {
+            self.modifiers
+        }
     }
 
     fn flush_mouse<S: ClientScreen + ?Sized>(&mut self, screen: &mut S) {

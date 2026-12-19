@@ -43,6 +43,7 @@ pub enum Recorded {
     GrabClipboard(ClipboardId),
     ResetOptions,
     SetOptions(Vec<(OptionId, OptionValue)>),
+    PhysicalKeys(Option<crate::phys_keys::KeyOrigin>),
 }
 
 /// Records calls into a shared list, keeps a fake cursor and clipboards.
@@ -116,6 +117,9 @@ impl RecordingScreen {
 impl ClientScreen for RecordingScreen {
     fn languages(&self) -> Vec<String> {
         self.languages.clone()
+    }
+    fn physical_keys(&mut self, origin: Option<crate::phys_keys::KeyOrigin>) {
+        self.push(Recorded::PhysicalKeys(origin));
     }
 
     fn shape(&self) -> Rect {

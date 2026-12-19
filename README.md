@@ -49,6 +49,10 @@ account: computers talk to each other directly, encrypted with TLS.
 - **A log that explains itself**: recognised problems with what to do,
   filters, search and folded repeats.
 - **Clipboard sharing**: text, HTML and images.
+- **Each Mac keeps its own keyboard**: with a DeskRust server, a Mac
+  client types the server's physical keys with the Mac's own layout,
+  as if the keyboard were plugged into it, and decides itself whether a PC
+  keyboard's Ctrl works as Command (Settings → Keyboard of this Mac).
 - **Keyboard layouts**: a client warns when it lacks one of the server's
   layouts (X11 and Windows).
 - **Screensaver**: clients follow the server's screensaver (X11, Windows;

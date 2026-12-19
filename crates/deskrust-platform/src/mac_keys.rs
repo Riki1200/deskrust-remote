@@ -10,8 +10,8 @@
 //! key that types "c").
 
 use deskrust_protocol::keys::{
-    self as k, KeyId, MOD_ALT, MOD_CAPS_LOCK, MOD_CONTROL, MOD_META, MOD_SHIFT, MOD_SUPER,
-    ModifierMask,
+    self as k, KeyId, MOD_ALT, MOD_ALT_GR, MOD_CAPS_LOCK, MOD_CONTROL, MOD_META, MOD_SHIFT,
+    MOD_SUPER, ModifierMask,
 };
 
 /// `kVK_*` codes used by name.
@@ -178,6 +178,39 @@ pub fn key_id_for_keycode(code: u16) -> Option<KeyId> {
     SPECIAL.iter().find(|(c, _)| *c == code).map(|&(_, id)| id)
 }
 
+/// Flags for a key pressed by its physical position: as
+/// [`flags_from_mask`], Caps Lock included, and AltGr held is the right
+/// Option key held (a PC keyboard on a Mac), so the Mac's layout types its
+/// Option character.
+#[must_use]
+pub fn physical_flags(m: ModifierMask) -> u64 {
+    let alt_gr = if m & MOD_ALT_GR != 0 {
+        flags::OPTION
+    } else {
+        0
+    };
+    flags_from_mask(m) | alt_gr
+}
+
+/// Shift, Control, Alt, AltGr, Meta or Super, left or right.
+#[must_use]
+pub fn is_modifier_key(id: KeyId) -> bool {
+    matches!(
+        id,
+        k::KEY_SHIFT_L
+            | k::KEY_SHIFT_R
+            | k::KEY_CONTROL_L
+            | k::KEY_CONTROL_R
+            | k::KEY_ALT_L
+            | k::KEY_ALT_R
+            | k::KEY_ALT_GR
+            | k::KEY_META_L
+            | k::KEY_META_R
+            | k::KEY_SUPER_L
+            | k::KEY_SUPER_R
+    )
+}
+
 /// The code for a non-character key the server sent.
 #[must_use]
 pub fn keycode_for_key_id(id: KeyId) -> Option<u16> {
@@ -286,6 +319,19 @@ pub fn button_for_keycode(code: u16) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn physical_keys_keep_altgr_and_caps_lock() {
+        assert_eq!(physical_flags(MOD_ALT_GR), flags::OPTION);
+        assert_eq!(
+            physical_flags(MOD_CAPS_LOCK | MOD_SHIFT),
+            flags::CAPS_LOCK | flags::SHIFT
+        );
+        assert_eq!(physical_flags(MOD_SUPER), flags::COMMAND);
+        assert!(is_modifier_key(k::KEY_ALT_GR));
+        assert!(is_modifier_key(k::KEY_SUPER_L));
+        assert!(!is_modifier_key(u32::from(b'a')));
+    }
 
     #[test]
     fn special_keys_round_trip() {
