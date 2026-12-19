@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1.13 — 2026-12-19
+
+The mouse on the Mac after an update.
+
+- **Start stops a leftover core first.** A core left running (the app
+  closed without stopping it, crashed, or replaced by an update while it
+  ran) kept the connection: the new one exited at once and the window
+  showed the old one's state, "Connected", while the old one, without the
+  permissions given to the new version, could not move the mouse on a
+  Mac. Now the app asks it to stop and says so in the Log.
+- The Mac always says in the Log whether it may move the mouse.
+
 ## v0.1.12 — 2026-12-19
 
 Find out why the mouse does not show on a Mac.
@@ -10,13 +22,6 @@ Find out why the mouse does not show on a Mac.
 - Clients write in the Log where the server's mouse came in, so the Log
   tells "the mouse never arrives" apart from "it arrives but does not
   move".
-- **Start stops a leftover core first.** A core left running (the app
-  closed without stopping it, crashed, or replaced by an update while it
-  ran) kept the connection: the new one exited at once and the window
-  showed the old one's state, "Connected", while the old one, without the
-  permissions given to the new version, could not move the mouse on a
-  Mac. Now the app asks it to stop and says so in the Log.
-- The Mac always says in the Log whether it may move the mouse.
 
 ## v0.1.11 — 2026-12-19
 
