@@ -191,7 +191,12 @@ impl MacScreen {
     pub fn open(events: ScreenEvents) -> Result<Self, String> {
         if sys::can_post_events() {
             log::info!("macOS lets this app move the mouse and type (Accessibility)");
-        } else if !sys::request_post_events() {
+        } else if sys::request_post_events() {
+            log::info!(
+                "macOS gave this app the Accessibility permission just now; if the mouse does \
+                 not move, quit the app and open it again"
+            );
+        } else {
             log::warn!(
                 "macOS has not given DeskRust Remote the Accessibility permission, so the \
                  server's mouse and keyboard cannot move anything on this Mac. Turn it on in \
