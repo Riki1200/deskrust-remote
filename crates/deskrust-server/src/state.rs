@@ -450,6 +450,12 @@ impl<S: ServerScreen> Server<S> {
             .map(|s| s.options.iter().map(|(k, v)| (*k, *v)).collect())
             .unwrap_or_default();
         list.extend(self.config.global_options.iter().map(|(k, v)| (*k, *v)));
+        // Tell the client how often keepalives come, so it notices a lost
+        // server as fast as we notice a lost client.
+        if !list.iter().any(|(k, _)| *k == options::HEARTBEAT) {
+            let ms = crate::DEFAULT_KEEP_ALIVE.as_millis();
+            list.push((options::HEARTBEAT, i32::try_from(ms).unwrap_or(1000)));
+        }
         // Deskflow clients skip it; a DeskRust client answers with its about.
         list.push((deskrust_protocol::options::DESKRUST_ABOUT, 1));
         client.send(Message::ResetOptions);

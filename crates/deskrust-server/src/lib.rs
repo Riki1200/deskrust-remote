@@ -25,8 +25,25 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc::error::TryRecvError;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
-/// Keepalive period (C++ `kKeepAliveRate`).
+/// Keepalive period (C++ `kKeepAliveRate`), for reference: Deskflow's
+/// default.
 pub const KEEP_ALIVE_RATE: Duration = Duration::from_secs(3);
+/// Our keepalive period when the settings set no heartbeat: a lost client
+/// is noticed in about three seconds, and the client, told through the
+/// standard `HEARTBEAT` option (Deskflow clients read it too), notices a
+/// lost server as fast.
+pub const DEFAULT_KEEP_ALIVE: Duration = Duration::from_secs(1);
+
+/// The keepalive period: the settings' heartbeat, or [`DEFAULT_KEEP_ALIVE`].
+#[must_use]
+pub fn keep_alive_rate(config: &ServerConfig) -> Duration {
+    config
+        .global_options
+        .get(&deskrust_protocol::options::HEARTBEAT)
+        .and_then(|&ms| u64::try_from(ms).ok())
+        .filter(|&ms| ms > 0)
+        .map_or(DEFAULT_KEEP_ALIVE, Duration::from_millis)
+}
 /// Missed keepalives before a client is dropped (C++ `kKeepAlivesUntilDeath`).
 pub const KEEP_ALIVES_UNTIL_DEATH: u32 = 3;
 /// Largest clipboard accepted from a client.
@@ -239,6 +256,11 @@ pub async fn run_server_with<S: ServerScreen>(
     if !languages.is_empty() {
         log::debug!("keyboard layouts: {languages}");
     }
+    let timing = Timing {
+        protocol: options.protocol,
+        handshake: options.handshake_timeout,
+        keep_alive: keep_alive_rate(&config),
+    };
     let mut server = Server::new(config, name, screen, notify.clone());
 
     let (from_tx, mut from_rx) = mpsc::unbounded_channel::<FromClient>();
@@ -269,8 +291,7 @@ pub async fn run_server_with<S: ServerScreen>(
                     next_conn,
                     incoming,
                     std::sync::Arc::clone(&languages),
-                    options.protocol,
-                    options.handshake_timeout,
+                    timing,
                     from_tx.clone(),
                     notify.clone(),
                 ));
@@ -281,8 +302,7 @@ pub async fn run_server_with<S: ServerScreen>(
                     next_conn,
                     listener.incoming_from(io, peer),
                     std::sync::Arc::clone(&languages),
-                    options.protocol,
-                    options.handshake_timeout,
+                    timing,
                     from_tx.clone(),
                     notify.clone(),
                 ));
@@ -384,17 +404,46 @@ async fn sleep_until(deadline: Option<Instant>) {
     }
 }
 
+/// The other side hung up before saying anything: a reachability probe.
+fn closed_early(e: &NetError) -> bool {
+    use std::io::ErrorKind as K;
+    match e {
+        NetError::Io(io) => matches!(
+            io.kind(),
+            K::UnexpectedEof | K::ConnectionReset | K::ConnectionAborted | K::BrokenPipe
+        ),
+        _ => false,
+    }
+}
+
+/// How a connection is set up and kept.
+#[derive(Debug, Clone, Copy)]
+struct Timing {
+    protocol: NetworkProtocol,
+    /// For TLS and the hello.
+    handshake: Duration,
+    /// Keepalive period; three missed and the client is gone.
+    keep_alive: Duration,
+}
+
 async fn client_task(
     conn: u64,
     incoming: deskrust_net::Incoming,
     languages: std::sync::Arc<str>,
-    protocol: NetworkProtocol,
-    timeout: Duration,
+    timing: Timing,
     to_server: UnboundedSender<FromClient>,
     notify: Notifier,
 ) {
+    let Timing {
+        protocol,
+        handshake: timeout,
+        keep_alive,
+    } = timing;
     let peer = incoming.peer().clone();
-    log::info!("accepted client connection from {peer}");
+    // Logged once the handshake works: a client checking whether the
+    // network reaches us again opens and closes a connection every few
+    // seconds, and those would fill the log.
+    log::debug!("connection from {peer}");
     let connection = match incoming.handshake(timeout).await {
         Ok(c) => c,
         Err(NetError::UntrustedPeer { fingerprint }) => {
@@ -405,11 +454,16 @@ async fn client_task(
             notify(CoreEvent::PeerFingerprint(fingerprint.to_hex(false)));
             return;
         }
+        Err(e) if closed_early(&e) => {
+            log::debug!("client {peer} closed before the handshake: {e}");
+            return;
+        }
         Err(e) => {
             log::warn!("client {peer}: {e}");
             return;
         }
     };
+    log::info!("accepted client connection from {peer}");
     if let Some(fp) = connection.peer_fingerprint() {
         notify(CoreEvent::PeerFingerprint(fp.to_hex(false)));
     }
@@ -481,8 +535,8 @@ async fn client_task(
         let _ = writer.send_message(&sync, minor).await;
     }
 
-    let write = writer_loop(writer, rx, minor);
-    let read = reader_loop(conn, &name, reader, minor, &to_server);
+    let write = writer_loop(writer, rx, minor, keep_alive);
+    let read = reader_loop(conn, &name, reader, minor, keep_alive, &to_server);
     tokio::select! {
         () = write => {}
         () = read => {}
@@ -553,10 +607,15 @@ async fn handshake(
 /// Sends what the server queues for one client. Input goes before
 /// clipboard chunks (see [`Outbox`]), so a large clipboard never holds the
 /// mouse back.
-async fn writer_loop(mut writer: FrameWriter, mut rx: UnboundedReceiver<Message>, minor: u16) {
+async fn writer_loop(
+    mut writer: FrameWriter,
+    mut rx: UnboundedReceiver<Message>,
+    minor: u16,
+    keep_alive: Duration,
+) {
     // Every few seconds even while a clipboard is being sent: the client
     // answers each one, and the server drops a client it does not hear from.
-    let mut next_keepalive = tokio::time::Instant::now() + KEEP_ALIVE_RATE;
+    let mut next_keepalive = tokio::time::Instant::now() + keep_alive;
     let mut outbox = Outbox::new();
     let mut open = true;
     loop {
@@ -576,7 +635,7 @@ async fn writer_loop(mut writer: FrameWriter, mut rx: UnboundedReceiver<Message>
             // Clients echo it: the answer gives the round trip.
             writer.traffic().ping_sent();
             outbox.push(Message::KeepAlive);
-            next_keepalive = tokio::time::Instant::now() + KEEP_ALIVE_RATE;
+            next_keepalive = tokio::time::Instant::now() + keep_alive;
         }
         let msg = match outbox.pop() {
             Some(m) => m,
@@ -611,9 +670,10 @@ async fn reader_loop(
     name: &str,
     mut reader: FrameReader,
     minor: u16,
+    keep_alive: Duration,
     to_server: &UnboundedSender<FromClient>,
 ) {
-    let death = KEEP_ALIVE_RATE * KEEP_ALIVES_UNTIL_DEATH;
+    let death = keep_alive * KEEP_ALIVES_UNTIL_DEATH;
     let mut assembler = Assembler::new(MAX_CLIPBOARD);
     loop {
         let msg = match tokio::time::timeout(death, reader.next_message(minor)).await {

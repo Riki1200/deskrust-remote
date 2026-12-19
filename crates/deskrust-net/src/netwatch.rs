@@ -113,6 +113,25 @@ pub async fn path_lost(addrs: Option<(SocketAddr, SocketAddr)>, watch: Watch) {
     }
 }
 
+/// How often [`route_changed`] looks.
+pub const ROUTE_CHECK_EVERY: Duration = Duration::from_millis(250);
+
+/// Completes when the address this computer would use to reach `peer`
+/// changes: a Wi-Fi joined, a cable plugged in, an address given. A
+/// client waiting to retry tries again at once instead of waiting.
+pub async fn route_changed(peer: IpAddr) {
+    let start = route_source(peer);
+    let mut tick = tokio::time::interval(ROUTE_CHECK_EVERY);
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    tick.tick().await;
+    loop {
+        tick.tick().await;
+        if route_source(peer) != start {
+            return;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

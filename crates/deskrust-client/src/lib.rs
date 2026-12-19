@@ -64,6 +64,17 @@ impl ScrollSettings {
     }
 }
 
+/// The pause before the next attempt: half a second for the first ten,
+/// then [`retry_delay`].
+#[must_use]
+pub fn retry_pause(dynamic: bool, attempts: u32) -> Duration {
+    if attempts <= 10 {
+        Duration::from_millis(500)
+    } else {
+        Duration::from_secs(u64::from(retry_delay(dynamic, attempts)))
+    }
+}
+
 /// Seconds before the next connection attempt (C++ `ClientApp::retryTime`):
 /// every second, or with dynamic retry, slower and slower after 5 minutes,
 /// up to every 5 minutes.
@@ -104,11 +115,19 @@ pub struct ClientOptions {
 }
 
 /// How often a client on the fallback checks whether the network reaches
-/// the server again.
-pub const NETWORK_PROBE_EVERY: Duration = Duration::from_secs(10);
+/// the server again. Each check is one TCP connection the server drops
+/// quietly.
+pub const NETWORK_PROBE_EVERY: Duration = Duration::from_secs(2);
 
-/// Network first, then the fallback. A server that answers but is not
-/// trusted is not retried another way: that needs the user.
+/// The network's head start over the fallback: on a LAN a connection is
+/// made in milliseconds, so after this long without one the fallback is
+/// tried at the same time.
+pub const NETWORK_HEAD_START: Duration = Duration::from_secs(1);
+
+/// Network first, then the fallback: the network gets a head start, then
+/// both are tried at once and the first to connect wins (the network if
+/// both do). A server that answers but is not trusted is not retried
+/// another way: that needs the user.
 async fn connect_any(
     host: &str,
     port: u16,
@@ -119,35 +138,70 @@ async fn connect_any(
         host,
         &options.security,
         options.connect_timeout,
-    )
-    .await;
+    );
     let Some(dialer) = options.fallback.as_deref() else {
-        return tcp;
+        return tcp.await;
     };
-    let net_error = match tcp {
-        Err(e) if !matches!(e, NetError::UntrustedPeer { .. }) => e,
-        done => return done,
+    tokio::pin!(tcp);
+    let mut net_error = None;
+    tokio::select! {
+        biased;
+        r = &mut tcp => match r {
+            Err(e) if !matches!(e, NetError::UntrustedPeer { .. }) => net_error = Some(e),
+            done => return done,
+        },
+        () = tokio::time::sleep(NETWORK_HEAD_START) => {}
+    }
+    log::info!(
+        "network: {}; trying {} too",
+        net_error
+            .as_ref()
+            .map_or_else(|| "no answer yet".to_owned(), ToString::to_string),
+        dialer.describe()
+    );
+    let fallback = async {
+        let attempt = async {
+            let (io, peer) = dialer.dial().await?;
+            connect_over(io, peer, host, &options.security, options.connect_timeout).await
+        };
+        match tokio::time::timeout(options.connect_timeout, attempt).await {
+            Ok(r) => r,
+            Err(_) => Err(NetError::Timeout),
+        }
     };
-    log::info!("network: {net_error}; trying {}", dialer.describe());
-    let attempt = async {
-        let (io, peer) = dialer.dial().await?;
-        connect_over(io, peer, host, &options.security, options.connect_timeout).await
-    };
-    match tokio::time::timeout(options.connect_timeout, attempt).await {
-        Ok(Ok(conn)) => Ok(conn),
-        Ok(Err(e @ NetError::UntrustedPeer { .. })) => Err(e),
-        Ok(Err(NetError::Io(e))) => {
-            log::warn!("{}: {e}", dialer.describe());
-            Err(net_error)
-        }
-        Ok(Err(e)) => {
-            log::warn!("{}: {e}", dialer.describe());
-            Err(net_error)
-        }
-        Err(_) => {
-            log::warn!("{}: timed out", dialer.describe());
-            Err(net_error)
-        }
+    tokio::pin!(fallback);
+    let fallback_failed = |e: &NetError| log::warn!("{}: {e}", dialer.describe());
+    if let Some(net_error) = net_error {
+        return match fallback.await {
+            Ok(conn) => Ok(conn),
+            Err(e @ NetError::UntrustedPeer { .. }) => Err(e),
+            Err(e) => {
+                fallback_failed(&e);
+                Err(net_error)
+            }
+        };
+    }
+    tokio::select! {
+        biased;
+        r = &mut tcp => match r {
+            Err(e) if !matches!(e, NetError::UntrustedPeer { .. }) => match fallback.await {
+                Ok(conn) => Ok(conn),
+                Err(f @ NetError::UntrustedPeer { .. }) => Err(f),
+                Err(f) => {
+                    fallback_failed(&f);
+                    Err(e)
+                }
+            },
+            done => done,
+        },
+        r = &mut fallback => match r {
+            Ok(conn) => Ok(conn),
+            Err(e @ NetError::UntrustedPeer { .. }) => Err(e),
+            Err(e) => {
+                fallback_failed(&e);
+                tcp.await
+            }
+        },
     }
 }
 
@@ -156,7 +210,7 @@ async fn network_back(host: &str, port: u16, every: Duration) {
     loop {
         tokio::time::sleep(every).await;
         let probe = tokio::net::TcpStream::connect((host, port));
-        if let Ok(Ok(_)) = tokio::time::timeout(Duration::from_secs(3), probe).await {
+        if let Ok(Ok(_)) = tokio::time::timeout(Duration::from_secs(2), probe).await {
             return;
         }
     }
@@ -260,10 +314,22 @@ pub async fn run_client<S: ClientScreen + ?Sized>(
             }
         }
         attempts = attempts.saturating_add(1);
-        let delay = retry_delay(options.dynamic_retry, attempts);
-        log::debug!("retry in {delay} seconds");
-        notify(CoreEvent::RetryIn(delay));
-        tokio::time::sleep(Duration::from_secs(u64::from(delay))).await;
+        let delay = retry_pause(options.dynamic_retry, attempts);
+        log::debug!("retry in {} ms", delay.as_millis());
+        notify(CoreEvent::RetryIn(
+            u32::try_from(delay.as_secs() + u64::from(delay.subsec_nanos() > 0)).unwrap_or(1),
+        ));
+        // A network that comes or changes is worth trying at once.
+        let changed = async {
+            match host.parse::<std::net::IpAddr>() {
+                Ok(ip) => deskrust_net::netwatch::route_changed(ip).await,
+                Err(_) => std::future::pending().await,
+            }
+        };
+        tokio::select! {
+            () = tokio::time::sleep(delay) => {}
+            () = changed => log::info!("the network changed; trying again now"),
+        }
     }
 }
 

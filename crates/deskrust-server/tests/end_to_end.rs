@@ -477,3 +477,106 @@ async fn fallback_when_the_network_fails_and_back_when_it_returns() {
     proxy.abort();
     server.abort();
 }
+
+/// A network that swallows packets (a router keeping Wi-Fi devices apart)
+/// gives no error, only silence. The fallback must not wait for the
+/// network's timeout: it starts after the network's short head start.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_silent_network_falls_back_at_once() {
+    let dir = TempDir::named("silent");
+    let server_id = Arc::new(Identity::generate().unwrap().0);
+    let client_id = Arc::new(Identity::generate().unwrap().0);
+    trust(&dir.path("trusted-servers"), &server_id);
+    trust(&dir.path("trusted-clients"), &client_id);
+
+    let server_port = free_port();
+    // Accepts TCP and then says nothing, ever.
+    let silent = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .unwrap();
+    let silent_port = silent.local_addr().unwrap().port();
+    let hold = tokio::spawn(async move {
+        let mut held = Vec::new();
+        loop {
+            let (s, _) = silent.accept().await.unwrap();
+            held.push(s);
+        }
+    });
+    let settings = Settings::parse("[computer_srv]\nname=srv\n[computer_laptop]\nname=laptop\n");
+    let config = ServerConfig::parse(
+        "section: links\n    srv:\n        right = laptop\n    laptop:\n        left = srv\nend\n",
+        &settings,
+    )
+    .unwrap();
+    let server_events = Arc::new(Mutex::new(Vec::new()));
+    let notify: Notifier = {
+        let e = Arc::clone(&server_events);
+        Arc::new(move |ev| e.lock().unwrap().push(ev))
+    };
+    let (_input, input_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (pipes, pipes_rx) = tokio::sync::mpsc::unbounded_channel();
+    let server = tokio::spawn(run_server_with(
+        config,
+        "srv",
+        Primary(Arc::new(Mutex::new(PrimaryState::default()))),
+        input_rx,
+        ServerOptions {
+            address: ([127, 0, 0, 1], server_port).into(),
+            security: ServerSecurity::PeerAuth {
+                identity: Arc::clone(&server_id),
+                trusted_clients: dir.path("trusted-clients"),
+            },
+            protocol: NetworkProtocol::Barrier,
+            handshake_timeout: Duration::from_secs(10),
+        },
+        Some(pipes_rx),
+        notify,
+    ));
+
+    let mut screen = RecordingScreen::new(1280, 720);
+    let options = ClientOptions {
+        server: format!("127.0.0.1:{silent_port}"),
+        port: silent_port,
+        security: ClientSecurity::Tls {
+            identity: client_id,
+            trusted_servers: dir.path("trusted-servers"),
+        },
+        session: SessionConfig {
+            name: "laptop".into(),
+            scroll: ScrollSettings::default(),
+            hello_timeout: Duration::from_secs(10),
+            keyboard: deskrust_client::KeyboardSettings::default(),
+        },
+        dynamic_retry: false,
+        // Without the race the client would sit here for 30 seconds.
+        connect_timeout: Duration::from_secs(30),
+        fallback: Some(Arc::new(PipeDialer(pipes))),
+        network_probe: Duration::from_secs(60),
+    };
+    let (_client_events, mut client_events_rx) = tokio::sync::mpsc::unbounded_channel();
+    let client_notes: Arc<Mutex<Vec<CoreEvent>>> = Arc::default();
+    let client_notify: Notifier = {
+        let notes = Arc::clone(&client_notes);
+        Arc::new(move |e| notes.lock().unwrap().push(e))
+    };
+    let started = Instant::now();
+    let client = tokio::spawn(async move {
+        run_client(&options, &mut screen, &mut client_events_rx, &client_notify).await;
+    });
+    wait_for("the client to join over the fallback", || {
+        client_notes
+            .lock()
+            .unwrap()
+            .contains(&CoreEvent::Transport(deskrust_ipc::Transport::Bluetooth))
+    })
+    .await;
+    let took = started.elapsed();
+    assert!(
+        took < Duration::from_secs(5),
+        "the fallback took {took:?}, as if it waited for the network's timeout"
+    );
+
+    client.abort();
+    hold.abort();
+    server.abort();
+}
