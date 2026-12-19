@@ -68,6 +68,8 @@ mod tests {
     fn used_strings() -> Vec<String> {
         let sources = [
             include_str!("app.rs"),
+            include_str!("bluetooth.rs"),
+            include_str!("permissions.rs"),
             include_str!("layout_editor.rs"),
             include_str!("settings_page.rs"),
             include_str!("tray.rs"),

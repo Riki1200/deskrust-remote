@@ -69,5 +69,7 @@ jobs:
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ needs.tag.outputs.tag }}
+    # The optional macOS signing certificate (MACOS_SIGNING_P12).
+    secrets: inherit
     permissions:
       contents: write

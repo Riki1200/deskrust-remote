@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.6"
+version = "0.1.7"
 edition = "2024"
 # 1.87 is the floor of the pure-Rust crypto stack used by deskrust-net
 # (rustls-rustcrypto, ecdsa, rsa, crypto-bigint). Debian 13 ships 1.85, so its

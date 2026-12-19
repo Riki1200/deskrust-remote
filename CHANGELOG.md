@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.1.7 — 2026-12-19
+
+macOS permissions in the app, and Bluetooth followed as it changes.
+
+- Mac: a card on the home page shows when Accessibility (and, as server,
+  Input Monitoring) is missing, with buttons that ask macOS and open the
+  right list in System Settings. It goes away once the permission is given.
+  macOS is asked once when the app opens.
+- Mac releases can be signed with your own certificate (secret
+  `MACOS_SIGNING_P12`), so the permissions stay across updates. Without it
+  they are signed ad-hoc, as before. See docs/TESTING.md.
+- Bluetooth is followed as it changes. The server checks it every 2 seconds:
+  when it is turned off, or the system's Bluetooth service restarts, it
+  stops accepting clients over it and starts again as soon as it is back.
+  The home page shows whether Bluetooth is on and how many computers are
+  paired, and updates the list every 3 seconds.
+
 ## v0.1.6 — 2026-12-19
 
 The Mac asks for the permission to move the mouse.

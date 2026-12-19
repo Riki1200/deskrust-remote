@@ -75,7 +75,20 @@ pub(crate) async fn dial(address: &str) -> io::Result<BoxIo> {
 pub(crate) struct Serving {
     listener: Arc<sys::Socket>,
     stopped: Arc<AtomicBool>,
+    /// Set when the accept thread ends (Bluetooth was turned off).
+    ended: Arc<AtomicBool>,
     _registration: sys::Registration,
+}
+
+impl Serving {
+    #[allow(clippy::unused_async)] // async on the other systems
+    pub(crate) async fn check(&self) -> io::Result<()> {
+        if self.ended.load(Ordering::SeqCst) {
+            Err(io::Error::other("Bluetooth stopped accepting clients"))
+        } else {
+            Ok(())
+        }
+    }
 }
 
 impl Drop for Serving {
@@ -93,7 +106,12 @@ pub(crate) async fn serve(incoming: UnboundedSender<(BoxIo, Peer)>) -> io::Resul
     let listener = Arc::new(listener);
     let stopped = Arc::new(AtomicBool::new(false));
     let runtime = tokio::runtime::Handle::current();
-    let (accepting, stop) = (Arc::clone(&listener), Arc::clone(&stopped));
+    let ended = Arc::new(AtomicBool::new(false));
+    let (accepting, stop, done) = (
+        Arc::clone(&listener),
+        Arc::clone(&stopped),
+        Arc::clone(&ended),
+    );
     std::thread::Builder::new()
         .name("bluetooth-accept".into())
         .spawn(move || {
@@ -119,11 +137,13 @@ pub(crate) async fn serve(incoming: UnboundedSender<(BoxIo, Peer)>) -> io::Resul
                     break;
                 }
             }
+            done.store(true, Ordering::SeqCst);
         })?;
     log::info!("accepting clients over Bluetooth");
     Ok(Serving {
         listener,
         stopped,
+        ended,
         _registration: registration,
     })
 }

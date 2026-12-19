@@ -477,3 +477,45 @@
 
 > over Bluetooth
 < en Bluetooth
+
+> Bluetooth is on
+< Bluetooth activé
+
+> 1 paired computer
+< 1 ordinateur appairé
+
+> paired computers
+< ordinateurs appairés
+
+> The chosen computer is no longer paired with this one. Pair it again or choose another.
+< L'ordinateur choisi n'est plus appairé avec celui-ci. Appairez-le à nouveau ou choisissez-en un autre.
+
+> macOS needs your permission
+< macOS a besoin de votre autorisation
+
+> Until you allow it in System Settings, DeskRust Remote cannot control this Mac.
+< Tant que vous ne l'autorisez pas dans Réglages Système, DeskRust Remote ne peut pas contrôler ce Mac.
+
+> Accessibility
+< Accessibilité
+
+> Lets the other computer's mouse and keyboard move this Mac.
+< Permet à la souris et au clavier de l'autre ordinateur de contrôler ce Mac.
+
+> Input Monitoring
+< Surveillance de l'entrée
+
+> Lets this Mac share its own keyboard and mouse (server).
+< Permet à ce Mac de partager son propre clavier et sa souris (serveur).
+
+> Allowed
+< Autorisé
+
+> Ask macOS
+< Demander à macOS
+
+> Open settings
+< Ouvrir les réglages
+
+> After updating DeskRust Remote, remove it from these lists with the − button and add it again. Then stop and start it here.
+< Après une mise à jour de DeskRust Remote, retirez-le de ces listes avec le bouton − puis ajoutez-le à nouveau. Ensuite arrêtez-le et redémarrez-le ici.

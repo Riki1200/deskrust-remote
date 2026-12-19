@@ -8,6 +8,11 @@ use deskrust_bluetooth::Device;
 use deskrust_config::Settings;
 use eframe::egui;
 use std::sync::mpsc::{Receiver, TryRecvError};
+use std::time::{Duration, Instant};
+
+/// How often the page looks at Bluetooth again while it shows it, so it
+/// follows Bluetooth being turned on or off and computers being paired.
+const REFRESH_EVERY: Duration = Duration::from_secs(3);
 
 /// What the home page edits, saved with the rest of the page.
 #[derive(Debug)]
@@ -18,6 +23,7 @@ pub(crate) struct BluetoothForm {
     pub(crate) server_name: String,
     devices: Option<Result<Vec<Device>, String>>,
     loading: Option<Receiver<Result<Vec<Device>, String>>>,
+    checked_at: Option<Instant>,
 }
 
 impl BluetoothForm {
@@ -29,6 +35,7 @@ impl BluetoothForm {
             server_name: bt.server_name,
             devices: None,
             loading: None,
+            checked_at: None,
         }
     }
 
@@ -40,6 +47,7 @@ impl BluetoothForm {
 
     /// Look the paired computers up again, off the UI thread.
     fn refresh(&mut self, ctx: &egui::Context) {
+        self.checked_at = Some(Instant::now());
         let (tx, rx) = std::sync::mpsc::channel();
         let ctx = ctx.clone();
         let started = std::thread::Builder::new()
@@ -60,6 +68,36 @@ impl BluetoothForm {
             Ok(_) => self.loading = Some(rx),
             Err(e) => self.devices = Some(Err(e.to_string())),
         }
+    }
+
+    /// Picks up a finished lookup and starts the next one when it is due,
+    /// so the page follows Bluetooth as it changes.
+    fn follow(&mut self, ctx: &egui::Context) {
+        self.poll();
+        let due = self.checked_at.is_none_or(|t| t.elapsed() >= REFRESH_EVERY);
+        if due && self.loading.is_none() {
+            self.refresh(ctx);
+        }
+        ctx.request_repaint_after(REFRESH_EVERY);
+    }
+
+    /// One line on how Bluetooth is now, under the switch.
+    fn state_line(&self, ui: &mut egui::Ui) {
+        let p = theme::pal(ui);
+        let (text, color) = match &self.devices {
+            None => (tr("Looking for paired computers…").to_owned(), p.dim),
+            Some(Err(e)) => (e.clone(), p.warning),
+            Some(Ok(d)) if d.is_empty() => (
+                tr("No paired computers. Pair them first in the system's Bluetooth settings.")
+                    .to_owned(),
+                p.warning,
+            ),
+            Some(Ok(d)) => (
+                format!("{} · {}", tr("Bluetooth is on"), paired_count(d.len())),
+                p.dim,
+            ),
+        };
+        ui.label(egui::RichText::new(text).small().color(color));
     }
 
     fn poll(&mut self) {
@@ -91,6 +129,10 @@ impl BluetoothForm {
         .on_hover_text(tr(
             "For when the network does not reach them. Pair the computers first in the system's Bluetooth settings.",
         ));
+        if self.enabled {
+            self.follow(ui.ctx());
+            self.state_line(ui);
+        }
     }
 
     /// Client: the switch and, when on, which paired computer is the server.
@@ -98,9 +140,7 @@ impl BluetoothForm {
         if !deskrust_bluetooth::supported() {
             return;
         }
-        self.poll();
         ui.add_space(6.0);
-        let was = self.enabled;
         ui.add_enabled(
             !running,
             egui::Checkbox::new(
@@ -114,9 +154,7 @@ impl BluetoothForm {
         if !self.enabled {
             return;
         }
-        if (!was || self.devices.is_none()) && self.loading.is_none() {
-            self.refresh(ui.ctx());
-        }
+        self.follow(ui.ctx());
         theme::field_row(ui, tr("Bluetooth server"), |ui| {
             ui.horizontal(|ui| {
                 let shown = if self.server.is_empty() {
@@ -154,18 +192,30 @@ impl BluetoothForm {
                 }
             });
         });
-        let p = theme::pal(ui);
-        let note = match &self.devices {
-            _ if self.loading.is_some() => Some(tr("Looking for paired computers…").to_owned()),
-            Some(Err(e)) => Some(e.clone()),
-            Some(Ok(d)) if d.is_empty() => Some(
-                tr("No paired computers. Pair them first in the system's Bluetooth settings.")
-                    .to_owned(),
-            ),
-            _ => None,
+        let unpaired = match &self.devices {
+            Some(Ok(d)) => !self.server.is_empty() && !d.iter().any(|d| d.address == self.server),
+            _ => false,
         };
-        if let Some(note) = note {
-            ui.label(egui::RichText::new(note).small().color(p.dim));
+        if unpaired {
+            let p = theme::pal(ui);
+            ui.label(
+                egui::RichText::new(tr(
+                    "The chosen computer is no longer paired with this one. Pair it again or choose another.",
+                ))
+                .small()
+                .color(p.warning),
+            );
+        } else {
+            self.state_line(ui);
         }
+    }
+}
+
+/// "1 paired computer", "3 paired computers".
+fn paired_count(n: usize) -> String {
+    if n == 1 {
+        tr("1 paired computer").to_owned()
+    } else {
+        format!("{n} {}", tr("paired computers"))
     }
 }

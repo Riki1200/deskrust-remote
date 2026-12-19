@@ -118,6 +118,36 @@ To uninstall: `sudo dnf remove deskrust-remote`.
    no longer works, and the server's mouse moves nothing on the Mac without
    any error.
 
+   The app shows a **"macOS needs your permission"** card on its home page
+   while a permission is missing, with **Ask macOS** and **Open settings**
+   buttons. It goes away by itself once the permission is given.
+
+   **To keep the permissions across updates**, sign every release with the
+   same certificate. A self-signed one is enough for this (it does not stop
+   the "unknown developer" warning; only a paid Apple ID does). Once, on
+   any computer with `openssl`:
+
+   ```sh
+   openssl req -x509 -newkey rsa:2048 -sha256 -days 3650 -nodes \
+     -keyout signing-key.pem -out signing-cert.pem \
+     -subj "/CN=DeskRust Remote Signing" \
+     -addext "basicConstraints=critical,CA:false" \
+     -addext "keyUsage=critical,digitalSignature" \
+     -addext "extendedKeyUsage=critical,codeSigning"
+   openssl pkcs12 -export -inkey signing-key.pem -in signing-cert.pem \
+     -name "DeskRust Remote Signing" -out signing.p12 \
+     -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
+   base64 -w0 signing.p12 > signing.p12.b64
+   ```
+
+   `openssl pkcs12` asks for a password. In the repository on GitHub, go to
+   **Settings → Secrets and variables → Actions** and add two repository
+   secrets: `MACOS_SIGNING_P12` with the contents of `signing.p12.b64`, and
+   `MACOS_SIGNING_PASSWORD` with that password. Keep `signing-key.pem` and
+   `signing.p12` private, somewhere safe: a new certificate means giving the
+   permissions once more. The next release is signed with it; give the
+   permissions once to that version, and later versions keep them.
+
 ### Where the files are
 
 | | Settings and certificates |
@@ -450,7 +480,7 @@ second, and a server keeps listening on every network without a restart.
 For each failure, write down:
 
 ```text
-Version:        0.1.6
+Version:        0.1.7
 Server:         Fedora 45, Wayland  (OS, version, Wayland/X11)
 Client:         Windows 11 x64
 Check:          K2

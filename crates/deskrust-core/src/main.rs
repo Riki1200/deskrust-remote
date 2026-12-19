@@ -217,24 +217,77 @@ fn bluetooth_fallback(settings: &Settings) -> Option<Arc<dyn deskrust_net::Diale
     }
 }
 
-/// Server: start accepting clients over Bluetooth too, when it is on. A
-/// failure is only a warning: the network keeps working.
-async fn bluetooth_server(
+/// How often the server checks Bluetooth while it accepts clients over it,
+/// or retries while it cannot.
+const BLUETOOTH_CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Keeps the Bluetooth service going while it lives: stops it when dropped.
+struct BluetoothServer(tokio::task::JoinHandle<()>);
+
+impl Drop for BluetoothServer {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+/// Server: accept clients over Bluetooth too, when it is on. Bluetooth is
+/// followed as it changes: turned off, back on, or the system's Bluetooth
+/// service restarted. A failure is only a warning: the network keeps
+/// working.
+fn bluetooth_server(
     settings: &Settings,
 ) -> (
-    Option<deskrust_bluetooth::Serving>,
+    Option<BluetoothServer>,
     Option<deskrust_server::ExtraIncoming>,
 ) {
     if !settings.bluetooth().enabled {
         return (None, None);
     }
+    if !deskrust_bluetooth::supported() {
+        log::warn!("Bluetooth is not supported on this system");
+        return (None, None);
+    }
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-    match deskrust_bluetooth::serve(tx).await {
-        Ok(serving) => (Some(serving), Some(rx)),
-        Err(e) => {
-            log::warn!("not accepting clients over Bluetooth: {e}");
-            (None, None)
+    let task = tokio::spawn(keep_serving_bluetooth(tx));
+    (Some(BluetoothServer(task)), Some(rx))
+}
+
+async fn keep_serving_bluetooth(
+    tx: tokio::sync::mpsc::UnboundedSender<(deskrust_net::BoxIo, deskrust_net::Peer)>,
+) {
+    let mut serving: Option<deskrust_bluetooth::Serving> = None;
+    // The last problem logged, so a lasting one is logged once.
+    let mut problem: Option<String> = None;
+    loop {
+        let result = match &serving {
+            Some(s) => s.check().await,
+            None => match deskrust_bluetooth::serve(tx.clone()).await {
+                Ok(s) => {
+                    if problem.take().is_some() {
+                        log::info!("Bluetooth is back: accepting clients over it again");
+                    }
+                    serving = Some(s);
+                    Ok(())
+                }
+                Err(e) => Err(e),
+            },
+        };
+        if let Err(e) = result {
+            if serving.take().is_some() {
+                log::warn!("stopped accepting clients over Bluetooth: {e}");
+            }
+            let text = e.to_string();
+            if problem.as_deref() != Some(text.as_str()) {
+                log::warn!(
+                    "not accepting clients over Bluetooth: {text}; trying again when it changes"
+                );
+                problem = Some(text);
+            }
         }
+        if tx.is_closed() {
+            return;
+        }
+        tokio::time::sleep(BLUETOOTH_CHECK_EVERY).await;
     }
 }
 
@@ -384,7 +437,7 @@ async fn server_mode(settings: &Settings, dry_run: bool, notify: &Notifier) -> u
     };
     log::info!("computer name: {name}");
     let notify: deskrust_server::Notifier = Arc::clone(notify);
-    let (_bluetooth, extra) = bluetooth_server(settings).await;
+    let (_bluetooth, extra) = bluetooth_server(settings);
     match deskrust_server::run_server_with(config, &name, screen, rx, options, extra, notify).await
     {
         Ok(()) => 0,

@@ -10,6 +10,7 @@ mod bluetooth;
 mod core;
 mod i18n;
 mod layout_editor;
+mod permissions;
 mod qr;
 mod settings_page;
 mod theme;

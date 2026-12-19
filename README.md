@@ -150,6 +150,12 @@ signatures and messages as the network.
    it checks whether the network reaches the server again, moving back to
    it when it does.
 
+Bluetooth is followed as it changes. The home page shows whether it is on
+and how many computers are paired, updated every 3 seconds. A server that
+loses Bluetooth (turned off, or the system's Bluetooth service restarted)
+starts accepting clients over it again as soon as it is back, without a
+restart.
+
 | System | Client | Server |
 |---|---|---|
 | Linux (BlueZ) | yes | yes |

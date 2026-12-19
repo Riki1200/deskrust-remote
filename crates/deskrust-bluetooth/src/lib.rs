@@ -98,6 +98,18 @@ pub struct Serving {
     _inner: imp::Serving,
 }
 
+impl Serving {
+    /// Whether clients can still reach the service: Bluetooth is on and
+    /// the system's Bluetooth service did not restart (which drops the
+    /// service without telling us). Cheap enough to call every few seconds.
+    ///
+    /// # Errors
+    /// Clients cannot reach it any more; drop it and [`serve`] again.
+    pub async fn check(&self) -> io::Result<()> {
+        self._inner.check().await
+    }
+}
+
 impl fmt::Debug for Serving {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Serving")

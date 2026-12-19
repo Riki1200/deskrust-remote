@@ -91,6 +91,13 @@ jobs:
 
       - name: Package (macOS app)
         if: matrix.kind == 'macos'
+        env:
+          # Optional: a self-signed code-signing certificate (base64 of a
+          # .p12) and its password. With it every version carries the same
+          # signature, so macOS keeps the Accessibility and Input Monitoring
+          # permissions across updates. Without it: ad-hoc, as before.
+          SIGNING_P12: ${{ secrets.MACOS_SIGNING_P12 }}
+          SIGNING_PASSWORD: ${{ secrets.MACOS_SIGNING_PASSWORD }}
         run: |
           out="target/${{ matrix.target }}/release"
           app="pkg/DeskRust Remote.app"
@@ -105,12 +112,39 @@ jobs:
             fi
           done
           iconutil -c icns icon.iconset -o "$app/Contents/Resources/AppIcon.icns"
-          # Ad-hoc signature for the whole bundle (no Apple Developer ID yet):
-          # the core first, then the app, so macOS sees one consistent,
+          # Sign the core first, then the app, so macOS sees one consistent,
           # unmodified bundle instead of reporting it as damaged.
-          codesign --force --sign - "$app/Contents/MacOS/deskrust-remote-core"
-          codesign --force --sign - "$app"
+          identity="-"
+          if [ -n "$SIGNING_P12" ]; then
+            kc="$RUNNER_TEMP/signing.keychain-db"
+            kc_pass="$(openssl rand -hex 16)"
+            security create-keychain -p "$kc_pass" "$kc"
+            security set-keychain-settings -lut 3600 "$kc"
+            security unlock-keychain -p "$kc_pass" "$kc"
+            printf '%s' "$SIGNING_P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+            security import "$RUNNER_TEMP/signing.p12" -k "$kc" -P "$SIGNING_PASSWORD" -T /usr/bin/codesign
+            rm -f "$RUNNER_TEMP/signing.p12"
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kc_pass" "$kc" >/dev/null
+            security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+            # By hash: a self-signed certificate is not trusted, which
+            # codesign does not need, but `find-identity -v` would hide it.
+            identity="$(security find-identity -p codesigning "$kc" | awk '/\)/ {print $2; exit}')"
+            if [ -z "$identity" ]; then
+              echo "::warning::no code-signing identity in MACOS_SIGNING_P12; signing ad-hoc"
+              identity="-"
+            fi
+          fi
+          sign() {
+            codesign --force --sign "$identity" "$@" || {
+              echo "::warning::signing with the certificate failed; signing ad-hoc"
+              identity="-"
+              codesign --force --sign - "$@"
+            }
+          }
+          sign "$app/Contents/MacOS/deskrust-remote-core"
+          sign "$app"
           codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -d -r- "$app"
           cp README.md LICENSE pkg/
           (cd pkg && ditto -c -k --keepParent "DeskRust Remote.app" "../dist/$NAME.app.zip")
           mkdir -p "pkg/$NAME"

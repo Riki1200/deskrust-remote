@@ -271,6 +271,37 @@ pub(crate) async fn dial(address: &str) -> io::Result<BoxIo> {
 
 pub(crate) struct Serving {
     task: tokio::task::JoinHandle<()>,
+    conn: zbus::Connection,
+    /// The Bluetooth service's bus name when we registered; a new one
+    /// means it restarted and forgot the profile.
+    owner: String,
+}
+
+/// The unique bus name of the Bluetooth service now.
+async fn bluez_owner(conn: &zbus::Connection) -> io::Result<String> {
+    let reply = conn
+        .call_method(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "GetNameOwner",
+            &(BLUEZ,),
+        )
+        .await
+        .map_err(error)?;
+    reply.body().deserialize::<String>().map_err(error)
+}
+
+impl Serving {
+    pub(crate) async fn check(&self) -> io::Result<()> {
+        if self.task.is_finished() {
+            return Err(io::Error::other("the Bluetooth service stopped"));
+        }
+        if bluez_owner(&self.conn).await? != self.owner {
+            return Err(io::Error::other("the bluetooth service restarted"));
+        }
+        check_powered(&objects(&self.conn).await?)
+    }
 }
 
 impl Drop for Serving {
@@ -284,7 +315,9 @@ impl Drop for Serving {
 pub(crate) async fn serve(incoming: mpsc::UnboundedSender<(BoxIo, Peer)>) -> io::Result<Serving> {
     let (conn, mut connections) = register("server").await?;
     check_powered(&objects(&conn).await?)?;
+    let owner = bluez_owner(&conn).await?;
     log::info!("accepting clients over Bluetooth");
+    let held = conn.clone();
     let task = tokio::spawn(async move {
         while let Some((fd, address)) = connections.recv().await {
             log::info!("Bluetooth connection from {address}");
@@ -298,7 +331,11 @@ pub(crate) async fn serve(incoming: mpsc::UnboundedSender<(BoxIo, Peer)>) -> io:
             }
         }
     });
-    Ok(Serving { task })
+    Ok(Serving {
+        task,
+        conn: held,
+        owner,
+    })
 }
 
 #[cfg(test)]

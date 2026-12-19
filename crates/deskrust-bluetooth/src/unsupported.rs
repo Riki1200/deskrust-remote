@@ -22,6 +22,13 @@ pub(crate) async fn dial(_address: &str) -> io::Result<BoxIo> {
 
 pub(crate) struct Serving;
 
+impl Serving {
+    #[allow(clippy::unused_async)]
+    pub(crate) async fn check(&self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 pub(crate) async fn serve(_incoming: UnboundedSender<(BoxIo, Peer)>) -> io::Result<Serving> {
     Err(unsupported())
 }

@@ -146,6 +146,7 @@ pub(crate) struct App {
     computer_name: String,
     remote_host: String,
     bluetooth: crate::bluetooth::BluetoothForm,
+    permissions: crate::permissions::Permissions,
     core: CoreProcess,
     events: Receiver<Event>,
     tray_actions: Receiver<tray::Action>,
@@ -246,6 +247,7 @@ impl App {
             computer_name: settings.computer_name(),
             remote_host: settings.client().remote_host,
             bluetooth: crate::bluetooth::BluetoothForm::from_settings(&settings),
+            permissions: crate::permissions::Permissions::new(),
             mode,
             settings,
             settings_path,
@@ -829,6 +831,7 @@ impl App {
                 self.status.problem = None;
             }
         }
+        self.permissions.ui(ui, self.mode == Mode::Server);
 
         ui.add_space(8.0);
         theme::overline(ui, tr("Mode"));
