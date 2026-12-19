@@ -174,6 +174,28 @@ async fn server_and_client_share_input_and_clipboard() {
             .contains(&CoreEvent::ConnectedClients(vec!["laptop".into()]))
     })
     .await;
+    // Two DeskRust Remotes tell each other about their computers.
+    let has_about = |events: &[CoreEvent], width: i32| {
+        events.iter().any(|e| match e {
+            CoreEvent::Stats(s) => s.peers.iter().any(|p| {
+                p.link == deskrust_protocol::about::Link::Loopback
+                    && p.about.as_ref().is_some_and(|a| {
+                        a.system == deskrust_protocol::about::System::this()
+                            && !a.os.is_empty()
+                            && a.width == width
+                    })
+            }),
+            _ => false,
+        })
+    };
+    wait_for("the server to know about the client", || {
+        has_about(&server_events.lock().unwrap(), 1280)
+    })
+    .await;
+    wait_for("the client to know about the server", || {
+        has_about(&client_notes.lock().unwrap(), 1920)
+    })
+    .await;
     wait_for("the client to warn about the missing layout", || {
         client_notes
             .lock()

@@ -18,7 +18,7 @@
 //! dead keys typed on the server's own keyboard (the text the
 //! system reports for them is empty; the US key is sent instead).
 
-mod sys;
+pub(crate) mod sys;
 
 use crate::mac_keys::{
     button_for_keycode, flag_of_modifier_key, flags, flags_from_mask, key_id_for_keycode,

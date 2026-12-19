@@ -450,6 +450,8 @@ impl<S: ServerScreen> Server<S> {
             .map(|s| s.options.iter().map(|(k, v)| (*k, *v)).collect())
             .unwrap_or_default();
         list.extend(self.config.global_options.iter().map(|(k, v)| (*k, *v)));
+        // Deskflow clients skip it; a DeskRust client answers with its about.
+        list.push((deskrust_protocol::options::DESKRUST_ABOUT, 1));
         client.send(Message::ResetOptions);
         client.send(Message::SetOptions(list));
         self.clients.insert(canonical.clone(), client);

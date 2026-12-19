@@ -11,6 +11,7 @@
 //! 3. messages ([`message`]), encoded for the negotiated minor version;
 //! 4. clipboard transfers ([`clipboard`]), split into `DCLP` chunks.
 
+pub mod about;
 pub mod clipboard;
 pub mod frame;
 pub mod hello;

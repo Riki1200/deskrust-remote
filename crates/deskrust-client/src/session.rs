@@ -6,6 +6,7 @@ use crate::{Notifier, ScrollSettings};
 use deskrust_ipc::{ConnectionRefusal, ConnectionState, CoreEvent};
 use deskrust_net::{Connection, FrameReader, FrameWriter, NetError};
 use deskrust_platform::{ClientScreen, ScreenEvent};
+use deskrust_protocol::about::{About, Link};
 use deskrust_protocol::clipboard::{self, Assembler, ClipboardData, Outbox, Progress};
 use deskrust_protocol::hello::{ClientNegotiation, PROTOCOL_MAJOR, negotiate_client};
 use deskrust_protocol::message::{CLIPBOARD_COUNT, ClipboardId};
@@ -73,6 +74,7 @@ pub async fn run_session<S: ClientScreen + ?Sized>(
     );
     let peer = conn.peer().clone();
     let tls = conn.tls_version().unwrap_or_default().to_owned();
+    let (link, interface) = link_for(&peer, conn.socket_addrs()).await;
     let (mut rx, mut tx) = conn.split();
     let minor = match handshake(&mut rx, &mut tx, config).await {
         Ok(minor) => minor,
@@ -91,7 +93,10 @@ pub async fn run_session<S: ClientScreen + ?Sized>(
         tls,
         traffic: std::sync::Arc::clone(rx.traffic()),
         since: Instant::now(),
+        link,
+        interface,
     });
+    session.about = Some(about_feed());
     let mut screen = Enabled {
         screen,
         enabled: false,
@@ -196,6 +201,12 @@ struct Session<'n> {
     oversize_logged: bool,
     stats_meta: Option<StatsMeta>,
     last_stats: Option<(deskrust_ipc::Stats, Instant)>,
+    /// This computer's about, refreshed every minute.
+    about: Option<tokio::sync::watch::Receiver<About>>,
+    /// The server is DeskRust Remote and reads our about.
+    about_wanted: bool,
+    /// What the server says about itself.
+    server_about: Option<About>,
 }
 
 enum Flow {
@@ -218,6 +229,47 @@ struct StatsMeta {
     tls: String,
     traffic: std::sync::Arc<deskrust_net::traffic::Traffic>,
     since: Instant,
+    /// How this computer reaches the server.
+    link: Link,
+    interface: String,
+}
+
+/// How often our about goes to the server again (the battery changes).
+const ABOUT_EVERY: Duration = Duration::from_secs(60);
+
+/// This computer's about, read now and every [`ABOUT_EVERY`], off the
+/// async threads. Ends when the receiver is gone.
+fn about_feed() -> tokio::sync::watch::Receiver<About> {
+    let (tx, rx) = tokio::sync::watch::channel(About::default());
+    tokio::spawn(async move {
+        loop {
+            if let Ok(about) =
+                tokio::task::spawn_blocking(deskrust_platform::about::this_computer).await
+                && tx.send(about).is_err()
+            {
+                return;
+            }
+            tokio::time::sleep(ABOUT_EVERY).await;
+        }
+    });
+    rx
+}
+
+/// How this computer reaches the server: Bluetooth, or the interface
+/// holding the connection's local address.
+async fn link_for(
+    peer: &deskrust_net::Peer,
+    addrs: Option<(std::net::SocketAddr, std::net::SocketAddr)>,
+) -> (Link, String) {
+    if peer.is_bluetooth() {
+        return (Link::Bluetooth, String::new());
+    }
+    let Some((local, _)) = addrs else {
+        return (Link::Unknown, String::new());
+    };
+    tokio::task::spawn_blocking(move || deskrust_platform::about::link_of(local.ip()))
+        .await
+        .unwrap_or_default()
 }
 
 fn flow_of(c: deskrust_net::traffic::Counts) -> deskrust_ipc::Flow {
@@ -257,6 +309,9 @@ impl<'n> Session<'n> {
             oversize_logged: false,
             stats_meta: None,
             last_stats: None,
+            about: None,
+            about_wanted: false,
+            server_about: None,
         };
         s.set_keep_alive(KEEP_ALIVE_RATE.as_secs_f64());
         s
@@ -281,7 +336,12 @@ impl<'n> Session<'n> {
     ) -> SessionEnd {
         let mut stats_tick = tokio::time::interval(STATS_EVERY);
         stats_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        // The first tick is due at once: our about goes as soon as the
+        // server says it reads it.
+        let mut about_tick = tokio::time::interval(ABOUT_EVERY);
+        about_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
+            let about_wanted = self.about_wanted;
             let deadline = self.deadline;
             let alarm = async move {
                 match deadline {
@@ -308,6 +368,7 @@ impl<'n> Session<'n> {
                     self.send_stats(screen.screen);
                     Ok(Flow::Continue)
                 }
+                _ = about_tick.tick(), if about_wanted => self.send_about(tx, screen.screen).await,
                 () = std::future::ready(()), if sending => self.send_next_chunk(tx).await,
             };
             match flow {
@@ -544,6 +605,11 @@ impl<'n> Session<'n> {
                     "server reported a protocol error".into(),
                 )));
             }
+            Message::Unknown { code, payload } if code == deskrust_protocol::about::ABOUT => {
+                if let Some(about) = About::decode(&payload) {
+                    self.server_about = Some(about);
+                }
+            }
             Message::Noop
             | Message::SecureInput { .. }
             | Message::FileTransfer { .. }
@@ -633,6 +699,7 @@ impl<'n> Session<'n> {
                 continue;
             }
             match id {
+                options::DESKRUST_ABOUT => self.about_wanted = value != 0,
                 options::HEARTBEAT => self.set_keep_alive(f64::from(value) / 1000.0),
                 options::CLIPBOARD_SHARING => {
                     if value == 0 {
@@ -741,6 +808,12 @@ impl<'n> Session<'n> {
                 y,
             }
         });
+        let server = self.server_about.as_ref();
+        let mut about = self.about.as_ref().map(|a| a.borrow().clone());
+        if let Some(a) = &mut about {
+            a.width = shape.width;
+            a.height = shape.height;
+        }
         let stats = deskrust_ipc::Stats {
             role: deskrust_ipc::Role::Client,
             name: m.name.clone(),
@@ -753,13 +826,17 @@ impl<'n> Session<'n> {
                 transport: Some(m.transport),
                 tls: m.tls.clone(),
                 protocol_minor: self.minor,
-                width: 0,
-                height: 0,
+                width: server.map_or(0, |a| a.width),
+                height: server.map_or(0, |a| a.height),
                 connected_secs: m.since.elapsed().as_secs(),
                 rtt_ms: None,
                 received: flow_of(m.traffic.received()),
                 sent: flow_of(m.traffic.sent()),
+                about: server.cloned(),
+                link: m.link,
+                interface: m.interface.clone(),
             }],
+            about,
         };
         let due = self
             .last_stats
@@ -769,6 +846,29 @@ impl<'n> Session<'n> {
             (self.notify)(deskrust_ipc::CoreEvent::Stats(Box::new(stats.clone())));
             self.last_stats = Some((stats, Instant::now()));
         }
+    }
+
+    /// Tell a DeskRust server about this computer.
+    async fn send_about<S: ClientScreen + ?Sized>(
+        &mut self,
+        tx: &mut FrameWriter,
+        screen: &S,
+    ) -> Result<Flow, NetError> {
+        let (Some(feed), Some(m)) = (&self.about, &self.stats_meta) else {
+            return Ok(Flow::Continue);
+        };
+        let mut about = feed.borrow().clone();
+        let shape = screen.shape();
+        about.width = shape.width;
+        about.height = shape.height;
+        about.link = m.link;
+        about.interface = m.interface.clone();
+        let msg = Message::Unknown {
+            code: deskrust_protocol::about::ABOUT,
+            payload: about.encode(),
+        };
+        tx.send_message(&msg, self.minor).await?;
+        Ok(Flow::Continue)
     }
 
     async fn send_next_chunk(&mut self, tx: &mut FrameWriter) -> Result<Flow, NetError> {

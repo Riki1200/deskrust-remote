@@ -8,6 +8,7 @@
 //! skipped, so either side can add fields.
 
 use crate::Transport;
+use deskrust_protocol::about::{About, Link};
 
 /// Counts of what went one way on a connection.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -54,6 +55,11 @@ pub struct PeerStats {
     pub received: Flow,
     /// From us to it.
     pub sent: Flow,
+    /// What it says about itself; only another DeskRust Remote does.
+    pub about: Option<About>,
+    /// How this computer reaches it, and through which interface.
+    pub link: Link,
+    pub interface: String,
 }
 
 /// Which screen has the cursor, and where on it.
@@ -82,6 +88,8 @@ pub struct Stats {
     /// `None` on a client while the cursor is on another screen.
     pub cursor: Option<CursorStats>,
     pub peers: Vec<PeerStats>,
+    /// This computer: system, desktop, battery.
+    pub about: Option<About>,
 }
 
 fn escape(v: &str) -> String {
@@ -121,6 +129,16 @@ impl Record {
         self
     }
 
+    /// About fields, prefixed `a.` so they never meet the others.
+    fn about(mut self, about: Option<&About>) -> Self {
+        if let Some(a) = about {
+            for (k, v) in a.fields() {
+                self = self.field(&format!("a.{k}"), v);
+            }
+        }
+        self
+    }
+
     fn flow(self, prefix: char, f: &Flow) -> Self {
         self.field(&format!("{prefix}b"), f.bytes)
             .field(&format!("{prefix}m"), f.mouse)
@@ -155,6 +173,12 @@ fn set_flow(f: &mut Flow, key: char, v: &str) {
     }
 }
 
+fn set_about(about: &mut Option<About>, key: &str, v: &str) {
+    if let Some(k) = key.strip_prefix("a.") {
+        about.get_or_insert_with(About::default).set(k, v);
+    }
+}
+
 impl Stats {
     /// The `stats=` arguments.
     #[must_use]
@@ -171,6 +195,7 @@ impl Stats {
                 .field("name", &self.name)
                 .field("w", self.width)
                 .field("h", self.height)
+                .about(self.about.as_ref())
                 .0,
         ];
         if let Some(c) = &self.cursor {
@@ -191,7 +216,10 @@ impl Stats {
                 .field("proto", p.protocol_minor)
                 .field("w", p.width)
                 .field("h", p.height)
-                .field("up", p.connected_secs);
+                .field("up", p.connected_secs)
+                .field("link", p.link.key())
+                .field("if", &p.interface)
+                .about(p.about.as_ref());
             if let Some(rtt) = p.rtt_ms {
                 r = r.field("rtt", rtt);
             }
@@ -220,7 +248,7 @@ impl Stats {
                             "name" => s.name = v,
                             "w" => s.width = num(&v),
                             "h" => s.height = num(&v),
-                            _ => {}
+                            k => set_about(&mut s.about, k, &v),
                         }
                     }
                 }
@@ -249,6 +277,9 @@ impl Stats {
                             "h" => p.height = num(&v),
                             "up" => p.connected_secs = num(&v),
                             "rtt" => p.rtt_ms = v.parse().ok(),
+                            "link" => p.link = Link::from_key(&v),
+                            "if" => p.interface = v,
+                            k if k.starts_with("a.") => set_about(&mut p.about, k, &v),
                             k if k.len() == 2 && k.starts_with('i') => {
                                 set_flow(&mut p.received, k.chars().nth(1).unwrap_or(' '), &v);
                             }
@@ -307,7 +338,24 @@ mod tests {
                     clipboard: 9,
                     other: 10,
                 },
+                about: Some(About {
+                    os: "macOS 26.1".into(),
+                    link: Link::WiFi,
+                    battery: Some(deskrust_protocol::about::Battery {
+                        percent: 50,
+                        charging: false,
+                        plugged: false,
+                    }),
+                    ..About::default()
+                }),
+                link: Link::Ethernet,
+                interface: "enp3s0".into(),
             }],
+            about: Some(About {
+                os: "Fedora;Linux=45|%".into(),
+                monitors: 2,
+                ..About::default()
+            }),
         };
         let line = s.encode();
         assert!(!line.contains('\n'));

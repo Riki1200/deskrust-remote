@@ -14,6 +14,7 @@ use deskrust_ipc::{ConnectionState, CoreEvent};
 use deskrust_net::traffic::Traffic;
 use deskrust_net::{BoxIo, FrameReader, FrameWriter, Listener, NetError, Peer, ServerSecurity};
 use deskrust_platform::{ServerScreen, ServerScreenEvent};
+use deskrust_protocol::about::{About, Link};
 use deskrust_protocol::clipboard::{Assembler, ClipboardData, Outbox, Progress};
 use deskrust_protocol::hello::{
     CLIENT_MIN_MINOR, Hello, HelloBack, NetworkProtocol, PROTOCOL_MAJOR, PROTOCOL_MINOR,
@@ -55,6 +56,8 @@ enum FromClient {
     Info(u64, ScreenInfo),
     Grab(u64, ClipboardId, u32),
     Clipboard(u64, ClipboardId, u32, ClipboardData),
+    /// What a DeskRust client says about itself.
+    About(u64, About),
     Gone(u64),
 }
 
@@ -66,6 +69,48 @@ struct PeerMeta {
     tls: String,
     minor: u16,
     traffic: std::sync::Arc<Traffic>,
+    /// How this computer reaches the client.
+    link: Link,
+    interface: String,
+    /// What the client says about itself (DeskRust clients only).
+    about: Option<About>,
+    /// To answer its about with ours.
+    tx: UnboundedSender<Message>,
+}
+
+/// How often this computer's about is read again (the battery changes).
+const ABOUT_EVERY: Duration = Duration::from_secs(60);
+
+/// This computer's about, read now and every [`ABOUT_EVERY`], off the
+/// async threads. Ends when the receiver is gone.
+fn about_feed() -> tokio::sync::watch::Receiver<About> {
+    let (tx, rx) = tokio::sync::watch::channel(About::default());
+    tokio::spawn(async move {
+        loop {
+            if let Ok(about) =
+                tokio::task::spawn_blocking(deskrust_platform::about::this_computer).await
+                && tx.send(about).is_err()
+            {
+                return;
+            }
+            tokio::time::sleep(ABOUT_EVERY).await;
+        }
+    });
+    rx
+}
+
+/// How this computer reaches a peer: Bluetooth, or the interface holding
+/// the connection's local address.
+async fn link_for(peer: &Peer, addrs: Option<(SocketAddr, SocketAddr)>) -> (Link, String) {
+    if peer.is_bluetooth() {
+        return (Link::Bluetooth, String::new());
+    }
+    let Some((local, _)) = addrs else {
+        return (Link::Unknown, String::new());
+    };
+    tokio::task::spawn_blocking(move || deskrust_platform::about::link_of(local.ip()))
+        .await
+        .unwrap_or_default()
 }
 
 /// How often the core sends the activity page its picture, when it changed.
@@ -86,9 +131,13 @@ fn flow(c: deskrust_net::traffic::Counts) -> deskrust_ipc::Flow {
 fn server_stats<S: ServerScreen>(
     server: &Server<S>,
     peers: &std::collections::HashMap<String, (Instant, PeerMeta)>,
+    about: &About,
 ) -> deskrust_ipc::Stats {
     let me = server.primary_name().to_owned();
     let own = server.screen_shape(&me);
+    let mut about = about.clone();
+    about.width = own.width;
+    about.height = own.height;
     let (x, y) = server.cursor();
     let mut list: Vec<deskrust_ipc::PeerStats> = peers
         .iter()
@@ -109,6 +158,9 @@ fn server_stats<S: ServerScreen>(
                     .map(|d| u32::try_from(d.as_millis()).unwrap_or(u32::MAX)),
                 received: flow(m.traffic.received()),
                 sent: flow(m.traffic.sent()),
+                about: m.about.clone(),
+                link: m.link,
+                interface: m.interface.clone(),
             }
         })
         .collect();
@@ -124,6 +176,7 @@ fn server_stats<S: ServerScreen>(
             y,
         }),
         peers: list,
+        about: Some(about),
     }
 }
 
@@ -182,6 +235,7 @@ pub async fn run_server_with<S: ServerScreen>(
     let mut stats_tick = tokio::time::interval(STATS_EVERY);
     stats_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut last_stats: Option<(deskrust_ipc::Stats, Instant)> = None;
+    let about = about_feed();
 
     loop {
         let deadline = server.deadline();
@@ -248,6 +302,22 @@ pub async fn run_server_with<S: ServerScreen>(
                         server.client_clipboard(&n.clone(), id, seq, data);
                     }
                 }
+                FromClient::About(conn, theirs) => {
+                    if let Some((_, meta)) = names.get(&conn).and_then(|n| peers.get_mut(n)) {
+                        meta.about = Some(theirs);
+                        let me = server.primary_name().to_owned();
+                        let shape = server.screen_shape(&me);
+                        let mut ours = about.borrow().clone();
+                        ours.link = meta.link;
+                        ours.interface = meta.interface.clone();
+                        ours.width = shape.width;
+                        ours.height = shape.height;
+                        let _ = meta.tx.send(Message::Unknown {
+                            code: deskrust_protocol::about::ABOUT,
+                            payload: ours.encode(),
+                        });
+                    }
+                }
                 FromClient::Gone(conn) => {
                     if let Some(n) = names.remove(&conn) {
                         peers.remove(&n);
@@ -264,7 +334,7 @@ pub async fn run_server_with<S: ServerScreen>(
             },
             () = sleep_until(deadline) => server.on_timer(Instant::now()),
             _ = stats_tick.tick() => {
-                let stats = server_stats(&server, &peers);
+                let stats = server_stats(&server, &peers, &about.borrow());
                 let due = last_stats.as_ref().is_none_or(|(s, at)| {
                     *s != stats || at.elapsed() >= STATS_AT_LEAST_EVERY
                 });
@@ -337,6 +407,7 @@ async fn client_task(
         deskrust_net::netwatch::Watch::Address,
     );
     let tls = connection.tls_version().unwrap_or_default().to_owned();
+    let (link, interface) = link_for(&peer, connection.socket_addrs()).await;
     let (mut reader, mut writer) = connection.split();
     let traffic = std::sync::Arc::clone(reader.traffic());
     let (name, minor, info) =
@@ -361,7 +432,7 @@ async fn client_task(
             conn,
             name: name.clone(),
             info,
-            tx,
+            tx: tx.clone(),
             refuse: refuse_tx,
             meta: PeerMeta {
                 address: peer.to_string(),
@@ -373,6 +444,10 @@ async fn client_task(
                 tls,
                 minor,
                 traffic,
+                link,
+                interface,
+                about: None,
+                tx,
             },
         })
         .is_err()
@@ -572,6 +647,12 @@ async fn reader_loop(
                 Progress::Started | Progress::InProgress => Ok(()),
             },
             Message::Noop | Message::KeepAlive => Ok(()),
+            Message::Unknown { code, payload } if code == deskrust_protocol::about::ABOUT => {
+                match About::decode(&payload) {
+                    Some(about) => to_server.send(FromClient::About(conn, about)),
+                    None => Ok(()),
+                }
+            }
             other => {
                 log::debug!("client \"{name}\" sent {other:?}");
                 Ok(())

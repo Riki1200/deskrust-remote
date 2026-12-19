@@ -11,12 +11,20 @@ use crate::Rect;
 use crate::win_keys::{Layout, Toggles, Typed, VK_CAPITAL, VK_NUMLOCK, VK_SCROLL, VK_SPACE};
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr::{null, null_mut};
 use windows_sys::Win32::Foundation::{
-    CloseHandle, GlobalFree, HANDLE, HWND, LPARAM, LRESULT, POINT, WPARAM,
+    CloseHandle, ERROR_BUFFER_OVERFLOW, GlobalFree, HANDLE, HWND, LPARAM, LRESULT, POINT, WPARAM,
 };
 use windows_sys::Win32::Graphics::Gdi::SC_SCREENSAVE;
+use windows_sys::Win32::NetworkManagement::IpHelper::{
+    GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, GetAdaptersAddresses,
+    IP_ADAPTER_ADDRESSES_LH,
+};
+use windows_sys::Win32::Networking::WinSock::{
+    AF_INET, AF_INET6, AF_UNSPEC, SOCKADDR, SOCKADDR_IN, SOCKADDR_IN6,
+};
 use windows_sys::Win32::System::DataExchange::{
     AddClipboardFormatListener, CloseClipboard, EmptyClipboard, GetClipboardData,
     GetClipboardOwner, OpenClipboard, RegisterClipboardFormatW, RemoveClipboardFormatListener,
@@ -27,6 +35,8 @@ use windows_sys::Win32::System::Memory::{
     GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
 };
 use windows_sys::Win32::System::Ole::{CF_DIB, CF_UNICODETEXT};
+use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
 use windows_sys::Win32::System::StationsAndDesktops::{
     CloseDesktop, DESKTOP_CREATEMENU, DESKTOP_CREATEWINDOW, DESKTOP_ENUMERATE, DESKTOP_HOOKCONTROL,
     DESKTOP_JOURNALPLAYBACK, DESKTOP_JOURNALRECORD, DESKTOP_READOBJECTS, DESKTOP_WRITEOBJECTS,
@@ -49,12 +59,13 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, GetForegroundWindow, GetMessageW, GetSystemMetrics, GetWindowThreadProcessId,
     HWND_TOPMOST, KBDLLHOOKSTRUCT, KillTimer, LLKHF_EXTENDED, LLKHF_INJECTED, LLKHF_UP,
     LLMHF_INJECTED, MSG, MSLLHOOKSTRUCT, PostMessageW, PostThreadMessageW, RegisterClassW,
-    SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_SWAPBUTTON, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
-    SPI_GETMOUSE, SPI_GETMOUSESPEED, SPI_GETSCREENSAVERRUNNING, SPI_SETMOUSE, SPI_SETMOUSESPEED,
-    SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetCursorPos, SetTimer,
-    SetWindowPos, SetWindowsHookExW, SystemParametersInfoW, TranslateMessage, UnhookWindowsHookEx,
-    WH_KEYBOARD_LL, WH_MOUSE_LL, WM_CLIPBOARDUPDATE, WM_DISPLAYCHANGE, WM_QUIT, WM_SYSCOMMAND,
-    WM_TIMER, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    SM_CMONITORS, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_SWAPBUTTON, SM_XVIRTUALSCREEN,
+    SM_YVIRTUALSCREEN, SPI_GETMOUSE, SPI_GETMOUSESPEED, SPI_GETSCREENSAVERRUNNING, SPI_SETMOUSE,
+    SPI_SETMOUSESPEED, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW,
+    SetCursorPos, SetTimer, SetWindowPos, SetWindowsHookExW, SystemParametersInfoW,
+    TranslateMessage, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_CLIPBOARDUPDATE,
+    WM_DISPLAYCHANGE, WM_QUIT, WM_SYSCOMMAND, WM_TIMER, WNDCLASSW, WS_EX_NOACTIVATE,
+    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 /// NUL-terminated UTF-16 for the system's `PCWSTR` arguments.
@@ -926,4 +937,170 @@ pub(crate) fn write_clipboard(
         ok &= write_format(&open, u32::from(CF_DIB), dib);
     }
     ok
+}
+
+// ---- About this computer (shown to the other DeskRust Remote) ----
+
+/// Windows' name, edition and version from the registry, like
+/// `Windows 11 Pro 24H2`.
+pub(crate) fn windows_name() -> Option<String> {
+    let key = wide(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+    let read = |value: &str| -> Option<String> {
+        let value = wide(value);
+        let mut buf = [0u16; 256];
+        let mut size = u32::try_from(std::mem::size_of_val(&buf)).unwrap_or(0);
+        // SAFETY: the key and value names are NUL-terminated and live; the
+        // buffer is a live local and `size` is its length in bytes, which
+        // Windows does not write past. RRF_RT_REG_SZ ends the text with NUL.
+        let err = unsafe {
+            RegGetValueW(
+                HKEY_LOCAL_MACHINE,
+                key.as_ptr(),
+                value.as_ptr(),
+                RRF_RT_REG_SZ,
+                null_mut(),
+                buf.as_mut_ptr().cast(),
+                &raw mut size,
+            )
+        };
+        if err != 0 {
+            return None;
+        }
+        let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+        Some(String::from_utf16_lossy(&buf[..len]))
+    };
+    let mut name = read("ProductName")?;
+    let build: u32 = read("CurrentBuildNumber")
+        .and_then(|b| b.trim().parse().ok())
+        .unwrap_or(0);
+    // Windows 11 still says "Windows 10" here; its builds start at 22000.
+    if build >= 22000 {
+        name = name.replacen("Windows 10", "Windows 11", 1);
+    }
+    if let Some(v) = read("DisplayVersion").filter(|v| !v.is_empty()) {
+        name.push(' ');
+        name.push_str(&v);
+    }
+    Some(name)
+}
+
+/// Battery percent, charging, on mains power; `None` without a battery.
+pub(crate) fn battery() -> Option<(u8, bool, bool)> {
+    let mut s = SYSTEM_POWER_STATUS::default();
+    // SAFETY: a live local the call fills in.
+    if unsafe { GetSystemPowerStatus(&raw mut s) } == 0 {
+        return None;
+    }
+    // 128: no system battery; 255: unknown.
+    if s.BatteryFlag == 128 || s.BatteryFlag == 255 || s.BatteryLifePercent > 100 {
+        return None;
+    }
+    Some((
+        s.BatteryLifePercent,
+        s.BatteryFlag & 8 != 0,
+        s.ACLineStatus == 1,
+    ))
+}
+
+/// How many monitors are on.
+pub(crate) fn monitor_count() -> u16 {
+    // SAFETY: a plain value query.
+    u16::try_from(unsafe { GetSystemMetrics(SM_CMONITORS) }).unwrap_or(0)
+}
+
+/// A network adapter and its addresses.
+#[derive(Debug)]
+pub(crate) struct Adapter {
+    /// What the user sees: `Wi-Fi`, `Ethernet 2`.
+    pub(crate) name: String,
+    /// `IF_TYPE_*`: 6 Ethernet, 71 Wi-Fi, 24 loopback, 131 tunnel.
+    pub(crate) if_type: u32,
+    pub(crate) addresses: Vec<IpAddr>,
+}
+
+/// Read a NUL-terminated UTF-16 string Windows owns.
+fn read_pwstr(p: *const u16) -> String {
+    if p.is_null() {
+        return String::new();
+    }
+    let mut len = 0;
+    // SAFETY: Windows gives a NUL-terminated string; we stop at the NUL
+    // and never read more than 512 units.
+    while len < 512 && unsafe { *p.add(len) } != 0 {
+        len += 1;
+    }
+    // SAFETY: the `len` units before the NUL were just read one by one.
+    String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(p, len) })
+}
+
+fn sockaddr_ip(sa: *const SOCKADDR) -> Option<IpAddr> {
+    if sa.is_null() {
+        return None;
+    }
+    // SAFETY: Windows points it at a SOCKADDR_IN or a SOCKADDR_IN6, as its
+    // family says, inside the adapter buffer that is still alive.
+    unsafe {
+        match (*sa).sa_family {
+            AF_INET => {
+                let v4 = &*sa.cast::<SOCKADDR_IN>();
+                Some(IpAddr::V4(Ipv4Addr::from(
+                    v4.sin_addr.S_un.S_addr.to_ne_bytes(),
+                )))
+            }
+            AF_INET6 => {
+                let v6 = &*sa.cast::<SOCKADDR_IN6>();
+                Some(IpAddr::V6(Ipv6Addr::from(v6.sin6_addr.u.Byte)))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The network adapters with their unicast addresses.
+pub(crate) fn adapters() -> Vec<Adapter> {
+    let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    let mut size: u32 = 16 * 1024;
+    for _ in 0..3 {
+        // u64s so the structures Windows writes are 8-aligned.
+        let mut buf = vec![0u64; (size as usize).div_ceil(8)];
+        let first = buf.as_mut_ptr().cast::<IP_ADAPTER_ADDRESSES_LH>();
+        // SAFETY: `buf` is at least `size` bytes, 8-aligned and alive
+        // during the call; Windows writes at most `size` bytes, or sets
+        // `size` to what it needs and returns ERROR_BUFFER_OVERFLOW.
+        let err = unsafe {
+            GetAdaptersAddresses(u32::from(AF_UNSPEC), flags, null(), first, &raw mut size)
+        };
+        if err == ERROR_BUFFER_OVERFLOW {
+            continue;
+        }
+        if err != 0 {
+            return Vec::new();
+        }
+        let mut out = Vec::new();
+        let mut p = first.cast_const();
+        while !p.is_null() {
+            // SAFETY: Windows built this list inside `buf`, which is still
+            // alive; each `Next` is null or points into it.
+            let a = unsafe { &*p };
+            let mut addresses = Vec::new();
+            let mut u = a.FirstUnicastAddress.cast_const();
+            while !u.is_null() {
+                // SAFETY: as above, the address list is inside `buf`.
+                let ua = unsafe { &*u };
+                if let Some(ip) = sockaddr_ip(ua.Address.lpSockaddr) {
+                    addresses.push(ip);
+                }
+                u = ua.Next.cast_const();
+            }
+            out.push(Adapter {
+                name: read_pwstr(a.FriendlyName),
+                if_type: a.IfType,
+                addresses,
+            });
+            p = a.Next.cast_const();
+        }
+        drop(buf);
+        return out;
+    }
+    Vec::new()
 }

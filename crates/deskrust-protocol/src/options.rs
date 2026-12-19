@@ -33,6 +33,10 @@ pub const DEFAULT_LOCK_TO_SCREEN_STATE: OptionId = code(b"LTSS");
 pub const DISABLE_LOCK_TO_SCREEN: OptionId = code(b"DLTS");
 pub const CLIPBOARD_SHARING: OptionId = code(b"CLPS");
 pub const CLIPBOARD_SHARING_SIZE: OptionId = code(b"CLSZ");
+/// DeskRust Remote only: the server is DeskRust Remote and reads the
+/// [`ABOUT`](crate::about::ABOUT) message. Deskflow clients skip options
+/// they do not know, so it is safe to send to anyone.
+pub const DESKRUST_ABOUT: OptionId = code(b"XDRS");
 
 /// Bits of [`SWITCH_CORNERS`].
 pub mod corner {

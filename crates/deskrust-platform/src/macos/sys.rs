@@ -56,6 +56,20 @@ pub(crate) fn desktop_bounds() -> Rect {
     }
 }
 
+/// How many displays are on.
+pub(crate) fn display_count() -> u16 {
+    let mut ids: [CGDirectDisplayID; 32] = [0; 32];
+    let mut count: u32 = 0;
+    // SAFETY: both pointers are to live locals; the buffer holds 32 ids
+    // and we pass 32 as its capacity.
+    let err = unsafe { CGGetActiveDisplayList(32, ids.as_mut_ptr(), &raw mut count) };
+    if err.0 == 0 {
+        u16::try_from(count.min(32)).unwrap_or(0)
+    } else {
+        0
+    }
+}
+
 pub(crate) fn main_display_bounds() -> Rect {
     to_rect(CGDisplayBounds(CGMainDisplayID()))
 }

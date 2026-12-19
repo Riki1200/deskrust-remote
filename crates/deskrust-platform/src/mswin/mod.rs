@@ -17,7 +17,7 @@
 //! Every system call is in [`sys`]. Not done yet: keyboard layout
 //! switching on the client, and hotkeys while the cursor is here.
 
-mod sys;
+pub(crate) mod sys;
 
 use crate::keyboard::Keyboard;
 use crate::win_keys::{
