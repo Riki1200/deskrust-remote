@@ -155,9 +155,9 @@ const RULES: &[Rule] = &[
         advice: "Another copy of DeskRust Remote (or Deskflow) is running. Close it, or choose another port in Settings.",
     },
     Rule {
-        needles: &["is already running"],
+        needles: &["is already running", "did not stop"],
         title: "DeskRust Remote is already running",
-        advice: "Another copy is already sharing on this computer. Close the other window (look in the tray too), then press Start here.",
+        advice: "Another copy is already sharing on this computer. Close the other window (look in the tray too), then press Start here. If none is open, end the leftover program: pkill -f deskrust-remote-core (Mac or Linux) or Task Manager (Windows).",
     },
     Rule {
         needles: &["incompatible version", "different protocol"],

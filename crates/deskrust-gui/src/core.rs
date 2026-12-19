@@ -107,6 +107,10 @@ impl CoreProcess {
         if self.running.is_some() {
             return Ok(());
         }
+        let stray = self.runtime.block_on(stop_stray_core());
+        if let Some(note) = stray {
+            let _ = self.events.send(Event::Log(note));
+        }
         let program = core_binary();
         let mut cmd = Command::new(&program);
         cmd.arg(mode.arg())
@@ -256,6 +260,37 @@ impl CoreProcess {
             let _ = c.wait();
         }
     }
+}
+
+/// A core this window did not start may still be running: the app was
+/// closed without stopping it, crashed, or was replaced by an update while
+/// it ran. Our new core would see it and exit at once, and this window
+/// would show the old one's state while the old one (perhaps without the
+/// permissions a Mac gave the new version) kept the connection. Ask it to
+/// stop and wait for it to go away. Returns a line for the log when there
+/// was one.
+async fn stop_stray_core() -> Option<String> {
+    let version = version_id(env!("CARGO_PKG_VERSION"), "rust");
+    let endpoint = Endpoint::core();
+    let connect = || IpcClient::connect(&endpoint, &version, Duration::from_millis(700));
+    let (mut client, _) = connect().await.ok()?;
+    let _ = client.send(&Line::new("stop")).await;
+    drop(client);
+    for _ in 0..50 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        if connect().await.is_err() {
+            return Some(
+                "[gui] stopped a DeskRust Remote core that was already running (left over \
+                 from an earlier start or an older version)"
+                    .into(),
+            );
+        }
+    }
+    Some(
+        "[gui] WARNING: a DeskRust Remote core that was already running did not stop; \
+         end it (on a Mac or Linux: pkill -f deskrust-remote-core) and press Start again"
+            .into(),
+    )
 }
 
 /// Connect to the core's IPC socket (it takes a moment to open), then

@@ -709,8 +709,8 @@
 > DeskRust Remote is already running
 < DeskRust Remote ya está en marcha
 
-> Another copy is already sharing on this computer. Close the other window (look in the tray too), then press Start here.
-< Otra copia ya está compartiendo en este equipo. Cierra la otra ventana (mira también en la bandeja del sistema) y luego pulsa Iniciar aquí.
+> Another copy is already sharing on this computer. Close the other window (look in the tray too), then press Start here. If none is open, end the leftover program: pkill -f deskrust-remote-core (Mac or Linux) or Task Manager (Windows).
+< Otra copia ya está compartiendo en este equipo. Cierra la otra ventana (mira también en la bandeja del sistema) y luego pulsa Iniciar aquí. Si no hay ninguna abierta, termina el programa que quedó: pkill -f deskrust-remote-core (Mac o Linux) o el Administrador de tareas (Windows).
 
 > Ctrl works as Command (Mac)
 < Ctrl funciona como Comando (Mac)
