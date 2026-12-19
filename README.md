@@ -14,9 +14,10 @@ account: computers talk to each other directly, encrypted with TLS.
   <img src="docs/screenshots/home-server.png" width="720" alt="Home page of the server: connected, one computer connected, encrypted with TLS 1.3, and this computer's signature as a QR code">
 </p>
 
-> **Status: early.** The core, the network protocol, TLS and the window work
-> and are tested on Linux. Several platform backends have not been run on
-> real hardware yet; see [Platform status](#platform-status) before relying on it.
+> **Status: early.** A Linux server (GNOME on Wayland) driving a Mac client
+> works on real computers. Windows and a Mac as the server have not been run
+> on real hardware yet; see [Platform status](#platform-status) before
+> relying on them.
 
 ## Features
 
@@ -78,13 +79,13 @@ one machine (`127.0.0.1`), the core in `--dry-run` mode.
 | Platform | Client (follows the server) | Server (shares its input) | Tested |
 |---|---|---|---|
 | Linux, X11 | XTEST | XInput2 | yes, live |
-| Linux, Wayland | libei via the RemoteDesktop portal | libei via the InputCapture portal | against a fake compositor only |
-| Windows (x64, ARM64) | `SendInput`; UAC, logon screen and Ctrl+Alt+Del with the service | low-level hooks | builds; **not yet run on Windows** |
-| macOS (Intel, Apple Silicon) | CoreGraphics events | CoreGraphics event tap | builds; **not yet run on a Mac** |
-| FreeBSD and other BSDs | X11 path | X11 path | not yet built |
+| Linux, Wayland | libei via the RemoteDesktop portal | libei via the InputCapture portal | server: **yes, live** (GNOME, Fedora); client: against a fake compositor only |
+| Windows (x64, ARM64) | `SendInput`; UAC, logon screen and Ctrl+Alt+Del with the service | low-level hooks | builds and passes the tests on Windows; **not yet run against a real computer** |
+| macOS (Intel, Apple Silicon) | CoreGraphics events | CoreGraphics event tap | client: **yes, live** (Apple Silicon); server: not yet run |
+| FreeBSD and other BSDs | X11 path | X11 path | builds and passes the tests on FreeBSD in CI; not run on a desktop |
 
-The window itself runs on Linux (X11 and Wayland), Windows and macOS; it was
-tested on Linux (Wayland).
+The window runs on Linux (X11 and Wayland), Windows and macOS; it was used
+on Linux (Wayland) and on macOS.
 
 ## Download
 
