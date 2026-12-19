@@ -29,6 +29,7 @@ const LOG_LINES: usize = 5000;
 pub(crate) enum StartPage {
     #[default]
     Main,
+    Activity,
     Screens,
     Settings,
     Log,
@@ -94,6 +95,7 @@ struct Status {
 #[derive(Debug)]
 enum Page {
     Main,
+    Activity,
     Layout(Box<LayoutEditor>),
     Settings(Box<SettingsPage>),
     Log,
@@ -118,6 +120,7 @@ enum NavLayout {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Nav {
     Home,
+    Activity,
     Screens,
     Settings,
     Log,
@@ -153,6 +156,8 @@ pub(crate) struct App {
     tray: Option<Tray>,
     status: Status,
     log: VecDeque<String>,
+    log_view: crate::smart_log::LogView,
+    activity: crate::activity::Activity,
     page: Page,
     trust_prompt: Option<TrustPrompt>,
     unknown_client: Option<String>,
@@ -257,6 +262,8 @@ impl App {
             tray,
             status: Status::default(),
             log: VecDeque::new(),
+            log_view: crate::smart_log::LogView::default(),
+            activity: crate::activity::Activity::default(),
             page: Page::Main,
             trust_prompt: None,
             unknown_client: None,
@@ -301,6 +308,7 @@ impl App {
         }
         match opts.page {
             StartPage::Main => {}
+            StartPage::Activity => app.page = Page::Activity,
             StartPage::Screens => app.open_layout(),
             StartPage::Settings => {
                 app.page = Page::Settings(Box::new(SettingsPage::new(&app.settings)));
@@ -480,6 +488,7 @@ impl App {
                 Event::Exited { code, requested } => {
                     self.core.exited();
                     self.status = Status::default();
+                    self.activity.clear();
                     if !requested {
                         let code = code.map_or_else(|| "-".to_owned(), |c| c.to_string());
                         self.error = Some(format!(
@@ -509,6 +518,9 @@ impl App {
                 if s == ConnectionState::Disconnected {
                     self.status.tls = None;
                     self.status.transport = None;
+                    if self.mode == Mode::Client {
+                        self.activity.clear();
+                    }
                 }
             }
             CoreEvent::RetryIn(secs) => self.status.retry_in = Some(secs),
@@ -559,6 +571,7 @@ impl App {
                     self.unknown_client = Some(name);
                 }
             }
+            CoreEvent::Stats(s) => self.activity.on_stats(*s),
             CoreEvent::Bye | CoreEvent::Other(_) => {}
         }
     }
@@ -1054,73 +1067,6 @@ impl App {
         Ok(())
     }
 
-    fn log_page(&mut self, ui: &mut egui::Ui) {
-        let p = theme::pal(ui);
-        theme::card(ui, |ui| {
-            let (_, (clear, copy)) = theme::sides(
-                ui,
-                |ui| {
-                    ui.vertical(|ui| {
-                        theme::card_title(
-                            ui,
-                            tr("Log"),
-                            Some(tr("What the core is doing, newest at the bottom")),
-                        );
-                    });
-                },
-                |ui| {
-                    let clear = theme::secondary_button(ui, tr("Clear")).clicked();
-                    let copy = theme::secondary_button(ui, &format!("🗐  {}", tr("Copy"))).clicked();
-                    (clear, copy)
-                },
-            );
-            if clear {
-                self.log.clear();
-            }
-            if copy {
-                let all: Vec<&str> = self.log.iter().map(String::as_str).collect();
-                ui.ctx().copy_text(all.join("\n"));
-            }
-            egui::Frame::new()
-                .fill(p.field)
-                .corner_radius(egui::CornerRadius::same(12))
-                .inner_margin(egui::Margin::same(12))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    let height = (ui.ctx().screen_rect().height() - 220.0).max(240.0);
-                    egui::ScrollArea::both()
-                        .stick_to_bottom(true)
-                        .auto_shrink([false, false])
-                        .max_height(height)
-                        .show_rows(
-                            ui,
-                            ui.text_style_height(&egui::TextStyle::Monospace),
-                            self.log.len(),
-                            |ui, rows| {
-                                for line in self.log.range(rows) {
-                                    let color = if line.contains("ERROR") {
-                                        p.danger
-                                    } else if line.contains("WARNING") {
-                                        p.warning
-                                    } else {
-                                        p.text
-                                    };
-                                    ui.add(
-                                        egui::Label::new(
-                                            egui::RichText::new(line).monospace().color(color),
-                                        )
-                                        .extend(),
-                                    );
-                                }
-                            },
-                        );
-                    if self.log.is_empty() {
-                        ui.label(egui::RichText::new(tr("Nothing yet")).color(p.dim));
-                    }
-                });
-        });
-    }
-
     fn modal_frame(ctx: &egui::Context) -> egui::Frame {
         let p = theme::palette(ctx.style().visuals.dark_mode);
         egui::Frame::new()
@@ -1322,6 +1268,7 @@ impl App {
     fn nav(&self) -> Nav {
         match self.page {
             Page::Main => Nav::Home,
+            Page::Activity => Nav::Activity,
             Page::Layout(_) => Nav::Screens,
             Page::Settings(_) => Nav::Settings,
             Page::Log => Nav::Log,
@@ -1334,6 +1281,7 @@ impl App {
         }
         self.page = match to {
             Nav::Home => Page::Main,
+            Nav::Activity => Page::Activity,
             Nav::Screens => {
                 self.open_layout();
                 return;
@@ -1344,7 +1292,10 @@ impl App {
     }
 
     fn nav_items(&self) -> Vec<(Nav, &'static str, &'static str)> {
-        let mut items = vec![(Nav::Home, "🏠", tr("Home"))];
+        let mut items = vec![
+            (Nav::Home, "🏠", tr("Home")),
+            (Nav::Activity, "📊", tr("Activity")),
+        ];
         if self.mode == Mode::Server {
             items.push((Nav::Screens, "⊞", tr("Screens")));
         }
@@ -1541,6 +1492,7 @@ impl eframe::App for App {
                         let page = std::mem::replace(&mut self.page, Page::Main);
                         let title = match &page {
                             Page::Main => tr("Home"),
+                            Page::Activity => tr("Activity"),
                             Page::Layout(_) => tr("Screens"),
                             Page::Settings(_) => tr("Settings"),
                             Page::Log => tr("Log"),
@@ -1557,8 +1509,19 @@ impl eframe::App for App {
                                 std::mem::replace(&mut self.page, Page::Main)
                             }
                             Page::Log => {
-                                self.log_page(ui);
+                                self.log_view.ui(ui, &mut self.log);
                                 Page::Log
+                            }
+                            Page::Activity => {
+                                let layout = (self.mode == Mode::Server).then(|| {
+                                    deskrust_config::Layout::load(
+                                        &self.settings,
+                                        &self.settings.computer_name(),
+                                    )
+                                });
+                                self.activity
+                                    .ui(ui, self.core.is_running(), layout.as_ref());
+                                Page::Activity
                             }
                             Page::Layout(mut editor) => {
                                 let connected = self.status.clients.clone();

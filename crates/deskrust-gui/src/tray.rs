@@ -174,13 +174,22 @@ mod imp {
                 running: false,
                 status: String::new(),
             };
-            match runtime.block_on(tray.spawn()) {
-                Ok(handle) => Some(Self {
+            // A tray host that never answers must not keep the window
+            // from opening.
+            let spawned = runtime.block_on(async {
+                tokio::time::timeout(std::time::Duration::from_secs(3), tray.spawn()).await
+            });
+            match spawned {
+                Ok(Ok(handle)) => Some(Self {
                     handle,
                     runtime: runtime.handle().clone(),
                 }),
-                Err(e) => {
+                Ok(Err(e)) => {
                     log::info!("no tray icon: {e}");
+                    None
+                }
+                Err(_) => {
+                    log::warn!("no tray icon: the desktop did not answer in time");
                     None
                 }
             }

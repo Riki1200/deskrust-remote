@@ -519,3 +519,195 @@
 
 > After updating DeskRust Remote, remove it from these lists with the − button and add it again. Then stop and start it here.
 < Después de actualizar DeskRust Remote, quítalo de estas listas con el botón − y vuelve a añadirlo. Luego deténlo y arráncalo aquí.
+
+> A computer is not in the layout
+< Un equipo no está en la disposición
+
+> A computer with an unknown signature
+< Un equipo con una firma desconocida
+
+> A firewall may be dropping the connection, or the address may be wrong. Check the server's address and its firewall.
+< Puede que un cortafuegos esté bloqueando la conexión o que la dirección sea incorrecta. Revisa la dirección del servidor y su cortafuegos.
+
+> Accept the desktop's sharing prompt when it appears, then stop and start the server. On GNOME, the cursor crosses only at the edges next to a connected computer.
+< Acepta el aviso de compartir del escritorio cuando aparezca, y luego detén y arranca el servidor. En GNOME, el cursor solo cruza por los bordes que tienen al lado un equipo conectado.
+
+> Activity
+< Actividad
+
+> Allow DeskRust Remote in System Settings → Privacy & Security → Accessibility. After an update, remove it from that list and add it again.
+< Permite DeskRust Remote en Ajustes del Sistema → Privacidad y seguridad → Accesibilidad. Después de actualizar, quítalo de esa lista y vuelve a añadirlo.
+
+> Another copy of DeskRust Remote (or Deskflow) is running. Close it, or choose another port in Settings.
+< Hay otra copia de DeskRust Remote (o de Deskflow) en marcha. Ciérrala o elige otro puerto en Ajustes.
+
+> Bluetooth
+< Bluetooth
+
+> Bluetooth is not ready
+< El Bluetooth no está listo
+
+> Both computers must be on the same network, and the router must let them see each other: turn off "AP isolation" or "client isolation" in it, or use a cable, a hotspot or Bluetooth. On a Mac, also allow Local Network for DeskRust Remote.
+< Los dos equipos deben estar en la misma red y el router debe dejar que se vean: desactiva en él el «aislamiento de AP» o «aislamiento de clientes», o usa un cable, un hotspot o Bluetooth. En un Mac, permite también Red local para DeskRust Remote.
+
+> Clipboard messages
+< Mensajes del portapapeles
+
+> Compare the signature (the QR code on the home page) on both computers. If they match, trust it when asked.
+< Compara la firma (el código QR de la página de inicio) en los dos equipos. Si coinciden, confía en ella cuando te lo pregunte.
+
+> Cursor on
+< Cursor en
+
+> Data
+< Datos
+
+> Each computer that connects gets a card here.
+< Cada equipo que se conecte tendrá aquí su tarjeta.
+
+> Errors
+< Errores
+
+> Everything
+< Todo
+
+> Fold repeats
+< Agrupar repeticiones
+
+> From it
+< Desde él
+
+> From the server
+< Desde el servidor
+
+> Install the same version of DeskRust Remote on both computers.
+< Instala la misma versión de DeskRust Remote en los dos equipos.
+
+> Key events
+< Eventos de teclado
+
+> Latency
+< Latencia
+
+> Live map
+< Mapa en vivo
+
+> Mouse events
+< Eventos de ratón
+
+> Network
+< Red
+
+> No line matches
+< Ninguna línea coincide
+
+> No new figures for a few seconds.
+< Sin datos nuevos desde hace unos segundos.
+
+> Normal
+< Normal
+
+> Nothing answers on the server
+< Nada responde en el servidor
+
+> Nothing to show yet
+< Aún no hay nada que mostrar
+
+> Open Screens on the server and add a screen with exactly the name the other computer uses.
+< Abre Pantallas en el servidor y añade una pantalla con exactamente el nombre que usa el otro equipo.
+
+> Other messages
+< Otros mensajes
+
+> Press Start on the home page to see live activity here.
+< Pulsa Iniciar en la página de inicio para ver aquí la actividad en vivo.
+
+> Press Start on the server, check that both use the same port (24800 by default) and that the server's firewall lets it in.
+< Pulsa Iniciar en el servidor y comprueba que los dos usan el mismo puerto (24800 por defecto) y que el cortafuegos del servidor lo deja pasar.
+
+> Problems
+< Problemas
+
+> Problems recognised in the log, and what to do about them
+< Problemas reconocidos en el log y qué hacer con ellos
+
+> Received
+< Recibido
+
+> Search the log
+< Buscar en el log
+
+> Sent
+< Enviado
+
+> Something copied was too large to share
+< Algo copiado era demasiado grande para compartirlo
+
+> The clipboard limit is 3 MB by default. Raise it in Screens → options, or share large files another way.
+< El límite del portapapeles es de 3 MB por defecto. Súbelo en Pantallas → opciones, o comparte los archivos grandes de otra forma.
+
+> The connection went silent
+< La conexión se quedó en silencio
+
+> The cursor is on the server
+< El cursor está en el servidor
+
+> The desktop does not let this computer share its mouse
+< El escritorio no deja que este equipo comparta su ratón
+
+> The graph fills in over the first seconds
+< La gráfica se llena durante los primeros segundos
+
+> The other computer cannot be reached
+< No se llega al otro equipo
+
+> The other computer stopped answering: it may have gone to sleep, or the Wi-Fi is weak. It reconnects by itself when it is back.
+< El otro equipo dejó de responder: puede que se haya suspendido o que la Wi-Fi sea débil. Se reconecta solo cuando vuelve.
+
+> The port is already in use
+< El puerto ya está en uso
+
+> The server takes too long to answer
+< El servidor tarda demasiado en responder
+
+> The versions do not match
+< Las versiones no coinciden
+
+> To it
+< Hacia él
+
+> To the server
+< Hacia el servidor
+
+> Turn Bluetooth on and pair the computers in the system settings. The network keeps working meanwhile.
+< Activa el Bluetooth y empareja los equipos en los ajustes del sistema. Mientras tanto, la red sigue funcionando.
+
+> Waiting for the first figures from the core…
+< Esperando los primeros datos del núcleo…
+
+> What the log says
+< Lo que dice el log
+
+> connected for
+< conectado desde hace
+
+> cursor at
+< cursor en
+
+> last at
+< la última a las
+
+> macOS has not given the permission to control this Mac
+< macOS no ha dado permiso para controlar este Mac
+
+> messages/s
+< mensajes/s
+
+> not connected
+< no conectado
+
+> DeskRust Remote is already running
+< DeskRust Remote ya está en marcha
+
+> Another copy is already sharing on this computer. Close the other window (look in the tray too), then press Start here.
+< Otra copia ya está compartiendo en este equipo. Cierra la otra ventana (mira también en la bandeja del sistema) y luego pulsa Iniciar aquí.

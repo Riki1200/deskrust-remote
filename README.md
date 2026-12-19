@@ -36,6 +36,11 @@ account: computers talk to each other directly, encrypted with TLS.
   Same encryption and signatures over both. See [Bluetooth](#bluetooth).
 - **Follows network changes**: switching Wi-Fi, joining a hotspot or
   plugging a cable in reconnects within a second.
+- **Live activity**: a map of the screens with the cursor on it, latency,
+  and what each connected computer sends and receives (mouse, keys,
+  clipboard, bytes) with a one-minute graph.
+- **A log that explains itself**: recognised problems with what to do,
+  filters, search and folded repeats.
 - **Clipboard sharing**: text, HTML and images.
 - **Keyboard layouts**: a client warns when it lacks one of the server's
   layouts (X11 and Windows).
@@ -60,6 +65,10 @@ account: computers talk to each other directly, encrypted with TLS.
 | Client | Settings |
 |---|---|
 | ![Client home page, connected](docs/screenshots/home-client.png) | ![Settings page](docs/screenshots/settings.png) |
+
+| Activity | Log |
+|---|---|
+| ![Activity page: live map with the cursor, latency and traffic per computer](docs/screenshots/activity.png) | ![Log page explaining a refused connection](docs/screenshots/log.png) |
 
 The screenshots were taken on Linux (Wayland) with a server and a client on
 one machine (`127.0.0.1`), the core in `--dry-run` mode.

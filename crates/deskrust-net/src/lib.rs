@@ -13,6 +13,7 @@ pub mod fingerprint;
 pub mod identity;
 pub mod netwatch;
 mod tls;
+pub mod traffic;
 
 pub use connection::{
     BoxIo, ClientSecurity, Connection, DEFAULT_HANDSHAKE_TIMEOUT, DialFuture, Dialer, FrameReader,

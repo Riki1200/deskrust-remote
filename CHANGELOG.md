@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.1.9 — 2026-12-19
+
+See what is going on.
+
+- New **Activity** page: a live map of the screens with the cursor on it,
+  the cursor's screen and position, the latency to each client, and what
+  each connected computer sends and receives (mouse events, key events,
+  clipboard messages, other messages, bytes) with a one-minute graph.
+- The core sends these statistics to the app twice a second; the latency
+  is the round trip of the server's keep-alive.
+- The **Log** explains itself: recognised problems with what to do about
+  them, filters (Everything, Normal, Problems, Errors), search, and
+  repeated lines folded into one with `×n`.
+- Linux: the app no longer waits forever when the tray service does not
+  answer.
+
 ## v0.1.8 — 2026-12-19
 
 The mouse no longer waits behind a large clipboard.

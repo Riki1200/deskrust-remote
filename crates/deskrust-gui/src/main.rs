@@ -5,6 +5,7 @@
 // No console window on Windows.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod activity;
 mod app;
 mod bluetooth;
 mod core;
@@ -13,6 +14,7 @@ mod layout_editor;
 mod permissions;
 mod qr;
 mod settings_page;
+mod smart_log;
 mod theme;
 mod tray;
 mod trust;
@@ -33,7 +35,7 @@ Options:
   -v, --version          Display version information
   -s, --settings <file>  Use this settings file instead of the default
   --dry-run              Start the core with --dry-run (it touches no input)
-  --show <page>          Open on a page: main, screens, settings or log
+  --show <page>          Open on a page: main, activity, screens, settings or log
   --screenshot <file>    Save a PNG of the window after a few seconds, then
                          quit (for documentation; hides the IP address)
   --screenshot-delay <s> Seconds to wait before the screenshot (default 3)
@@ -82,6 +84,7 @@ fn main() -> std::process::ExitCode {
                 match arg.to_string_lossy().as_ref() {
                     "--show" => match value.to_string_lossy().as_ref() {
                         "main" => opts.page = app::StartPage::Main,
+                        "activity" => opts.page = app::StartPage::Activity,
                         "screens" => opts.page = app::StartPage::Screens,
                         "settings" => opts.page = app::StartPage::Settings,
                         "log" => opts.page = app::StartPage::Log,

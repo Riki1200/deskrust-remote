@@ -14,6 +14,7 @@ mod endpoint;
 mod line;
 mod messages;
 mod server;
+mod stats;
 
 pub use client::{ClientError, Handshake, IpcClient};
 pub use endpoint::{CORE_IPC_NAME, DAEMON_IPC_NAME, Endpoint};
@@ -22,6 +23,7 @@ pub use messages::{
     ConnectProblem, ConnectionRefusal, ConnectionState, CoreEvent, DaemonCommand, Transport, reply,
 };
 pub use server::{ClientId, IpcServer, Request, ServerOptions};
+pub use stats::{CursorStats, Flow, PeerStats, Role, Stats};
 
 /// The version string both ends compare in the hello exchange: the C++
 /// builds send `<version>+<git sha>`.

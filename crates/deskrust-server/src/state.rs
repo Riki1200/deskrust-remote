@@ -285,6 +285,12 @@ impl<S: ServerScreen> Server<S> {
         self.is_primary(name) || self.clients.contains_key(name)
     }
 
+    /// A connected screen's size and place; empty when unknown.
+    #[must_use]
+    pub fn screen_shape(&self, name: &str) -> Rect {
+        self.shape(name)
+    }
+
     fn shape(&self, name: &str) -> Rect {
         if self.is_primary(name) {
             self.primary.shape()

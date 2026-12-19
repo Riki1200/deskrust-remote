@@ -71,6 +71,8 @@ pub async fn run_session<S: ClientScreen + ?Sized>(
         conn.socket_addrs(),
         deskrust_net::netwatch::Watch::Route,
     );
+    let peer = conn.peer().clone();
+    let tls = conn.tls_version().unwrap_or_default().to_owned();
     let (mut rx, mut tx) = conn.split();
     let minor = match handshake(&mut rx, &mut tx, config).await {
         Ok(minor) => minor,
@@ -78,6 +80,18 @@ pub async fn run_session<S: ClientScreen + ?Sized>(
     };
     log::info!("connected to server, protocol 1.{minor}");
     let mut session = Session::new(minor, config.scroll, notify);
+    session.stats_meta = Some(StatsMeta {
+        name: config.name.clone(),
+        address: peer.to_string(),
+        transport: if peer.is_bluetooth() {
+            deskrust_ipc::Transport::Bluetooth
+        } else {
+            deskrust_ipc::Transport::Network
+        },
+        tls,
+        traffic: std::sync::Arc::clone(rx.traffic()),
+        since: Instant::now(),
+    });
     let mut screen = Enabled {
         screen,
         enabled: false,
@@ -180,11 +194,40 @@ struct Session<'n> {
     relative_moves: bool,
     restore: Option<(i32, i32)>,
     oversize_logged: bool,
+    stats_meta: Option<StatsMeta>,
+    last_stats: Option<(deskrust_ipc::Stats, Instant)>,
 }
 
 enum Flow {
     Continue,
     End(SessionEnd),
+}
+
+/// How often the activity page gets a picture of the session, when it
+/// changed.
+const STATS_EVERY: Duration = Duration::from_millis(500);
+/// Sent this often even unchanged, so the page knows the core is alive.
+const STATS_AT_LEAST_EVERY: Duration = Duration::from_secs(2);
+
+/// What the activity page shows about the connection to the server.
+struct StatsMeta {
+    /// This computer's screen name.
+    name: String,
+    address: String,
+    transport: deskrust_ipc::Transport,
+    tls: String,
+    traffic: std::sync::Arc<deskrust_net::traffic::Traffic>,
+    since: Instant,
+}
+
+fn flow_of(c: deskrust_net::traffic::Counts) -> deskrust_ipc::Flow {
+    deskrust_ipc::Flow {
+        bytes: c.bytes,
+        mouse: c.mouse,
+        keys: c.keys,
+        clipboard: c.clipboard,
+        other: c.other,
+    }
 }
 
 impl<'n> Session<'n> {
@@ -212,6 +255,8 @@ impl<'n> Session<'n> {
             relative_moves: false,
             restore: None,
             oversize_logged: false,
+            stats_meta: None,
+            last_stats: None,
         };
         s.set_keep_alive(KEEP_ALIVE_RATE.as_secs_f64());
         s
@@ -234,6 +279,8 @@ impl<'n> Session<'n> {
         screen: &mut Enabled<'_, S>,
         events: &mut UnboundedReceiver<ScreenEvent>,
     ) -> SessionEnd {
+        let mut stats_tick = tokio::time::interval(STATS_EVERY);
+        stats_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             let deadline = self.deadline;
             let alarm = async move {
@@ -256,6 +303,10 @@ impl<'n> Session<'n> {
                 () = alarm => {
                     log::warn!("server is dead");
                     Ok(Flow::End(SessionEnd::Failed("server is not responding".into())))
+                }
+                _ = stats_tick.tick() => {
+                    self.send_stats(screen.screen);
+                    Ok(Flow::Continue)
                 }
                 () = std::future::ready(()), if sending => self.send_next_chunk(tx).await,
             };
@@ -673,6 +724,51 @@ impl<'n> Session<'n> {
             self.outbox.push(msg);
         }
         *slot = Some(bytes);
+    }
+
+    /// Tell the GUI's activity page how the session is going, when it
+    /// changed.
+    fn send_stats<S: ClientScreen + ?Sized>(&mut self, screen: &S) {
+        let Some(m) = &self.stats_meta else {
+            return;
+        };
+        let shape = screen.shape();
+        let cursor = self.active.then(|| {
+            let (x, y) = screen.cursor_pos();
+            deskrust_ipc::CursorStats {
+                screen: m.name.clone(),
+                x,
+                y,
+            }
+        });
+        let stats = deskrust_ipc::Stats {
+            role: deskrust_ipc::Role::Client,
+            name: m.name.clone(),
+            width: shape.width,
+            height: shape.height,
+            cursor,
+            peers: vec![deskrust_ipc::PeerStats {
+                name: String::new(),
+                address: m.address.clone(),
+                transport: Some(m.transport),
+                tls: m.tls.clone(),
+                protocol_minor: self.minor,
+                width: 0,
+                height: 0,
+                connected_secs: m.since.elapsed().as_secs(),
+                rtt_ms: None,
+                received: flow_of(m.traffic.received()),
+                sent: flow_of(m.traffic.sent()),
+            }],
+        };
+        let due = self
+            .last_stats
+            .as_ref()
+            .is_none_or(|(s, at)| *s != stats || at.elapsed() >= STATS_AT_LEAST_EVERY);
+        if due {
+            (self.notify)(deskrust_ipc::CoreEvent::Stats(Box::new(stats.clone())));
+            self.last_stats = Some((stats, Instant::now()));
+        }
     }
 
     async fn send_next_chunk(&mut self, tx: &mut FrameWriter) -> Result<Flow, NetError> {

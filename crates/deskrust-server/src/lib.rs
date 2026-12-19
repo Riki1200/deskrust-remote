@@ -11,6 +11,7 @@ pub use state::{ClientHandle, Notifier, Refusal, Server};
 
 use deskrust_config::ServerConfig;
 use deskrust_ipc::{ConnectionState, CoreEvent};
+use deskrust_net::traffic::Traffic;
 use deskrust_net::{BoxIo, FrameReader, FrameWriter, Listener, NetError, Peer, ServerSecurity};
 use deskrust_platform::{ServerScreen, ServerScreenEvent};
 use deskrust_protocol::clipboard::{Assembler, ClipboardData, Outbox, Progress};
@@ -49,11 +50,81 @@ enum FromClient {
         info: ScreenInfo,
         tx: UnboundedSender<Message>,
         refuse: tokio::sync::oneshot::Sender<Option<Message>>,
+        meta: PeerMeta,
     },
     Info(u64, ScreenInfo),
     Grab(u64, ClipboardId, u32),
     Clipboard(u64, ClipboardId, u32, ClipboardData),
     Gone(u64),
+}
+
+/// What the activity page shows about a client besides its screen.
+#[derive(Debug, Clone)]
+struct PeerMeta {
+    address: String,
+    transport: deskrust_ipc::Transport,
+    tls: String,
+    minor: u16,
+    traffic: std::sync::Arc<Traffic>,
+}
+
+/// How often the core sends the activity page its picture, when it changed.
+const STATS_EVERY: Duration = Duration::from_millis(500);
+/// Sent this often even unchanged, so the page knows the core is alive.
+const STATS_AT_LEAST_EVERY: Duration = Duration::from_secs(2);
+
+fn flow(c: deskrust_net::traffic::Counts) -> deskrust_ipc::Flow {
+    deskrust_ipc::Flow {
+        bytes: c.bytes,
+        mouse: c.mouse,
+        keys: c.keys,
+        clipboard: c.clipboard,
+        other: c.other,
+    }
+}
+
+fn server_stats<S: ServerScreen>(
+    server: &Server<S>,
+    peers: &std::collections::HashMap<String, (Instant, PeerMeta)>,
+) -> deskrust_ipc::Stats {
+    let me = server.primary_name().to_owned();
+    let own = server.screen_shape(&me);
+    let (x, y) = server.cursor();
+    let mut list: Vec<deskrust_ipc::PeerStats> = peers
+        .iter()
+        .map(|(name, (since, m))| {
+            let shape = server.screen_shape(name);
+            deskrust_ipc::PeerStats {
+                name: name.clone(),
+                address: m.address.clone(),
+                transport: Some(m.transport),
+                tls: m.tls.clone(),
+                protocol_minor: m.minor,
+                width: shape.width,
+                height: shape.height,
+                connected_secs: since.elapsed().as_secs(),
+                rtt_ms: m
+                    .traffic
+                    .round_trip()
+                    .map(|d| u32::try_from(d.as_millis()).unwrap_or(u32::MAX)),
+                received: flow(m.traffic.received()),
+                sent: flow(m.traffic.sent()),
+            }
+        })
+        .collect();
+    list.sort_by(|a, b| a.name.cmp(&b.name));
+    deskrust_ipc::Stats {
+        role: deskrust_ipc::Role::Server,
+        name: me,
+        width: own.width,
+        height: own.height,
+        cursor: Some(deskrust_ipc::CursorStats {
+            screen: server.active().to_owned(),
+            x,
+            y,
+        }),
+        peers: list,
+    }
 }
 
 /// Listen and serve until the screen's event stream ends or `stop` fires.
@@ -104,7 +175,13 @@ pub async fn run_server_with<S: ServerScreen>(
     let (from_tx, mut from_rx) = mpsc::unbounded_channel::<FromClient>();
     // Connection id → client name, once adopted.
     let mut names: std::collections::HashMap<u64, String> = std::collections::HashMap::new();
+    // Client name → when it connected, and its connection.
+    let mut peers: std::collections::HashMap<String, (Instant, PeerMeta)> =
+        std::collections::HashMap::new();
     let mut next_conn = 0u64;
+    let mut stats_tick = tokio::time::interval(STATS_EVERY);
+    stats_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut last_stats: Option<(deskrust_ipc::Stats, Instant)> = None;
 
     loop {
         let deadline = server.deadline();
@@ -141,9 +218,10 @@ pub async fn run_server_with<S: ServerScreen>(
                 ));
             }
             Some(msg) = from_rx.recv() => match msg {
-                FromClient::Ready { conn, name, info, tx, refuse } => {
+                FromClient::Ready { conn, name, info, tx, refuse, meta } => {
                     match server.add_client(&name, ClientHandle { tx, info }) {
                         Ok(canonical) => {
+                            peers.insert(canonical.clone(), (Instant::now(), meta));
                             names.insert(conn, canonical);
                             let _ = refuse.send(None);
                         }
@@ -172,6 +250,7 @@ pub async fn run_server_with<S: ServerScreen>(
                 }
                 FromClient::Gone(conn) => {
                     if let Some(n) = names.remove(&conn) {
+                        peers.remove(&n);
                         server.remove_client(&n);
                     }
                 }
@@ -184,6 +263,16 @@ pub async fn run_server_with<S: ServerScreen>(
                 }
             },
             () = sleep_until(deadline) => server.on_timer(Instant::now()),
+            _ = stats_tick.tick() => {
+                let stats = server_stats(&server, &peers);
+                let due = last_stats.as_ref().is_none_or(|(s, at)| {
+                    *s != stats || at.elapsed() >= STATS_AT_LEAST_EVERY
+                });
+                if due {
+                    notify(CoreEvent::Stats(Box::new(stats.clone())));
+                    last_stats = Some((stats, Instant::now()));
+                }
+            }
         }
     }
     server.primary().disable();
@@ -247,7 +336,9 @@ async fn client_task(
         connection.socket_addrs(),
         deskrust_net::netwatch::Watch::Address,
     );
+    let tls = connection.tls_version().unwrap_or_default().to_owned();
     let (mut reader, mut writer) = connection.split();
+    let traffic = std::sync::Arc::clone(reader.traffic());
     let (name, minor, info) =
         match tokio::time::timeout(timeout, handshake(&mut reader, &mut writer, protocol)).await {
             Ok(Ok(v)) => v,
@@ -272,6 +363,17 @@ async fn client_task(
             info,
             tx,
             refuse: refuse_tx,
+            meta: PeerMeta {
+                address: peer.to_string(),
+                transport: if peer.is_bluetooth() {
+                    deskrust_ipc::Transport::Bluetooth
+                } else {
+                    deskrust_ipc::Transport::Network
+                },
+                tls,
+                minor,
+                traffic,
+            },
         })
         .is_err()
     {
@@ -382,6 +484,8 @@ async fn writer_loop(mut writer: FrameWriter, mut rx: UnboundedReceiver<Message>
             }
         }
         if open && tokio::time::Instant::now() >= next_keepalive {
+            // Clients echo it: the answer gives the round trip.
+            writer.traffic().ping_sent();
             outbox.push(Message::KeepAlive);
             next_keepalive = tokio::time::Instant::now() + KEEP_ALIVE_RATE;
         }

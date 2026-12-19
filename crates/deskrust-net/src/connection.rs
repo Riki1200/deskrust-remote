@@ -9,6 +9,7 @@
 use crate::fingerprint::{Fingerprint, FingerprintDb};
 use crate::identity::Identity;
 use crate::tls;
+use crate::traffic::Traffic;
 use deskrust_protocol::message::{EncodeError, Message};
 use deskrust_protocol::{DecodeError, FrameDecoder, encode_frame};
 use rustls::pki_types::ServerName;
@@ -490,6 +491,7 @@ pub struct FrameReader {
     half: ReadHalf<Stream>,
     decoder: FrameDecoder,
     buf: Box<[u8]>,
+    traffic: Arc<Traffic>,
 }
 
 impl FrameReader {
@@ -501,6 +503,7 @@ impl FrameReader {
     pub async fn next_frame(&mut self) -> Result<Option<Vec<u8>>, NetError> {
         loop {
             if let Some(frame) = self.decoder.next_frame()? {
+                self.traffic.on_received(&frame);
                 return Ok(Some(frame));
             }
             let n = match self.half.read(&mut self.buf).await {
@@ -522,6 +525,12 @@ impl FrameReader {
             }
             self.decoder.push(&self.buf[..n]);
         }
+    }
+
+    /// The connection's counters.
+    #[must_use]
+    pub fn traffic(&self) -> &Arc<Traffic> {
+        &self.traffic
     }
 
     /// A complete frame is already buffered: the next
@@ -547,6 +556,7 @@ impl FrameReader {
 #[derive(Debug)]
 pub struct FrameWriter {
     half: WriteHalf<Stream>,
+    traffic: Arc<Traffic>,
 }
 
 impl FrameWriter {
@@ -555,9 +565,16 @@ impl FrameWriter {
     ///
     /// # Errors
     /// Payload too large or I/O failure.
+    /// The connection's counters.
+    #[must_use]
+    pub fn traffic(&self) -> &Arc<Traffic> {
+        &self.traffic
+    }
+
     pub async fn send_frame(&mut self, payload: &[u8]) -> Result<(), NetError> {
         let frame = encode_frame(payload)?;
         self.half.write_all(&frame).await?;
+        self.traffic.on_sent(payload);
         self.half.flush().await?;
         Ok(())
     }
@@ -612,13 +629,15 @@ impl Connection {
     ) -> Self {
         let tls_version = tls_version(&stream);
         let (r, w) = tokio::io::split(stream);
+        let traffic = Arc::new(Traffic::default());
         Self {
             reader: FrameReader {
                 half: r,
                 decoder: FrameDecoder::new(),
                 buf: vec![0; READ_CHUNK].into_boxed_slice(),
+                traffic: Arc::clone(&traffic),
             },
-            writer: FrameWriter { half: w },
+            writer: FrameWriter { half: w, traffic },
             peer,
             local_addr,
             peer_fingerprint,

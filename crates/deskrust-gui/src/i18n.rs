@@ -67,48 +67,58 @@ mod tests {
     /// Every string literal passed to `tr(` in the sources.
     fn used_strings() -> Vec<String> {
         let sources = [
+            include_str!("activity.rs"),
             include_str!("app.rs"),
             include_str!("bluetooth.rs"),
             include_str!("permissions.rs"),
             include_str!("layout_editor.rs"),
             include_str!("settings_page.rs"),
+            include_str!("smart_log.rs"),
             include_str!("tray.rs"),
             include_str!("theme.rs"),
         ];
+        // The log's known problems are translated where they are shown.
+        let markers: [(&str, &[&str]); 2] = [
+            ("tr(", &sources),
+            ("title: ", &[include_str!("smart_log.rs")]),
+        ];
+        let advice: [(&str, &[&str]); 1] = [("advice: ", &[include_str!("smart_log.rs")])];
         let mut out = Vec::new();
-        for src in sources {
-            let mut rest = src;
-            while let Some(i) = rest.find("tr(") {
-                let before = rest[..i].chars().last();
-                rest = &rest[i + 3..];
-                if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
-                    continue;
-                }
-                let t = rest.trim_start();
-                let Some(t) = t.strip_prefix('"') else {
-                    continue;
-                };
-                let mut s = String::new();
-                let mut chars = t.chars();
-                while let Some(c) = chars.next() {
-                    match c {
-                        '"' => break,
-                        '\\' => match chars.next() {
-                            // A line continuation (LF, or CRLF in a
-                            // Windows checkout): the next line's
-                            // indentation is not part of the string.
-                            Some('\n' | '\r') => {
-                                while chars.clone().next().is_some_and(char::is_whitespace) {
-                                    chars.next();
-                                }
-                            }
-                            Some(n) => s.push(n),
-                            None => {}
-                        },
-                        c => s.push(c),
+        for (marker, files) in markers.iter().chain(advice.iter()) {
+            for src in files.iter() {
+                let mut rest: &str = src;
+                while let Some(i) = rest.find(marker) {
+                    let before = rest[..i].chars().last();
+                    rest = &rest[i + marker.len()..];
+                    if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                        continue;
                     }
+                    let t = rest.trim_start();
+                    let Some(t) = t.strip_prefix('"') else {
+                        continue;
+                    };
+                    let mut s = String::new();
+                    let mut chars = t.chars();
+                    while let Some(c) = chars.next() {
+                        match c {
+                            '"' => break,
+                            '\\' => match chars.next() {
+                                // A line continuation (LF, or CRLF in a
+                                // Windows checkout): the next line's
+                                // indentation is not part of the string.
+                                Some('\n' | '\r') => {
+                                    while chars.clone().next().is_some_and(char::is_whitespace) {
+                                        chars.next();
+                                    }
+                                }
+                                Some(n) => s.push(n),
+                                None => {}
+                            },
+                            c => s.push(c),
+                        }
+                    }
+                    out.push(s);
                 }
-                out.push(s);
             }
         }
         out.sort();

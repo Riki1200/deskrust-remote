@@ -11,7 +11,7 @@ Windows and macOS.
 
 ## Pages
 
-Navigation has four entries. **Screens** only appears in server mode.
+Navigation has five entries. **Screens** only appears in server mode.
 
 ### Home
 
@@ -60,6 +60,29 @@ takes it out of the layout. **Hotkeys and options** holds the lines of the
 server's `options` section, checked with the core's own parser before
 saving; an external layout file can be used instead of the grid.
 
+### Activity
+
+![Activity page](screenshots/activity.png)
+
+What is happening right now, from the statistics the core sends every half
+second (and at least every two seconds while nothing changes):
+
+- **Tiles**: computers connected, the screen the cursor is on and its
+  position, the latency (round trip of the keep-alive, measured on the
+  server), and data sent and received with the current rate.
+- **Live map**: every screen of the layout drawn with its own shape. The
+  screen with the cursor is filled with the accent colour and shows a dot
+  where the cursor is; connected computers get a green border, the others
+  say *not connected*. A client shows the server and itself.
+- **A card per connected computer**: how it is connected (network or
+  Bluetooth, address, TLS version or *not encrypted*, protocol version,
+  screen size, latency) and what goes each way: mouse events, key events,
+  clipboard messages, other messages and bytes. A graph shows the last
+  minute of traffic.
+
+If no statistics arrive for six seconds, the page says the numbers are old.
+Everything is cleared when the core stops.
+
 ### Settings
 
 ![Settings page](screenshots/settings.png)
@@ -78,6 +101,17 @@ forgotten. Saving restarts the core if it is running.
 What the core prints, newest at the bottom, with warnings in amber and
 errors in red. **Copy** and **Clear** are in the card header. Lines never
 contain file paths, so the log can be pasted into a bug report.
+
+The log also reads itself:
+
+- **What the log says**: known problems found in the warnings and errors
+  (no route to the server, connection refused, server not trusted, missing
+  macOS permission, Bluetooth off, another copy already running, …), each
+  with how many times it happened, when it last did, and what to do.
+- **Filters**: *Everything*, *Normal* (hides debug lines), *Problems* and
+  *Errors*, with counts, and a search box.
+- **Fold repeats**: a line that repeats, or two lines that alternate (like
+  *connecting…* / *failed to connect*), is shown once with `×n`.
 
 ### Dialogs
 
@@ -188,7 +222,7 @@ deskrust-remote --settings /tmp/demo/deskrust-remote.conf --dry-run \
 ```
 
 - `--dry-run` starts the core without capturing or injecting input.
-- `--show main|screens|settings|log` opens a page.
+- `--show main|activity|screens|settings|log` opens a page.
 - `--screenshot` saves a PNG after the delay and quits. In this mode the IP
   address is not shown, so screenshots can be published.
 - Use a demo settings file (as above), not your own: the computer names and

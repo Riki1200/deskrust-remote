@@ -175,6 +175,8 @@ pub enum CoreEvent {
     UnrecognisedClient(String),
     /// Server side: names of the connected computers.
     ConnectedClients(Vec<String>),
+    /// The activity page's picture, about twice a second (Rust core only).
+    Stats(Box<crate::Stats>),
     /// The core is shutting down.
     Bye,
     /// A message this version does not know.
@@ -199,6 +201,7 @@ impl CoreEvent {
             Self::SecureSocket(v) => Line::with_args("secureSocket", v.as_str()),
             Self::UnrecognisedClient(n) => Line::with_args("unrecognisedClient", n.as_str()),
             Self::ConnectedClients(names) => Line::with_args("connectedClients", names.join(",")),
+            Self::Stats(s) => Line::with_args("stats", s.encode()),
             Self::Bye => Line::new("bye"),
             Self::Other(line) => line.clone(),
         }
@@ -230,6 +233,7 @@ impl CoreEvent {
             "peerFingerprint" => Some(Self::PeerFingerprint(args.to_owned())),
             "secureSocket" => Some(Self::SecureSocket(args.to_owned())),
             "unrecognisedClient" => Some(Self::UnrecognisedClient(args.to_owned())),
+            "stats" => Some(Self::Stats(Box::new(crate::Stats::decode(args)))),
             "connectedClients" => Some(Self::ConnectedClients(if args.is_empty() {
                 Vec::new()
             } else {
