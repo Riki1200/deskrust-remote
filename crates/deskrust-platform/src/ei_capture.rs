@@ -258,6 +258,10 @@ enum Cmd {
 #[derive(Debug, Default)]
 struct State {
     shape: Rect,
+    /// The compositor's zones, one per monitor.
+    monitors: Vec<deskrust_protocol::about::Monitor>,
+    /// The keymap's layout name.
+    layout: String,
     cursor: (i32, i32),
     /// The compositor handed input to us.
     active: bool,
@@ -331,6 +335,14 @@ impl ServerScreen for EiCaptureScreen {
         self.lock().cursor
     }
 
+    fn monitors(&self) -> Vec<deskrust_protocol::about::Monitor> {
+        self.lock().monitors.clone()
+    }
+
+    fn keyboard_layout(&self) -> String {
+        self.lock().layout.clone()
+    }
+
     fn enter(&mut self, x: i32, y: i32) {
         let mut s = self.lock();
         s.left = false;
@@ -395,6 +407,29 @@ fn capture_thread(
 
 /// Barriers along the edges named by `sides`, one per zone edge on the
 /// outside of the desktop.
+/// The portal's zones as monitors; the one at the origin is the main one.
+fn monitors_of(zones: &[(i32, i32, i32, i32)]) -> Vec<deskrust_protocol::about::Monitor> {
+    let mut list: Vec<_> = zones
+        .iter()
+        .filter(|z| z.2 > 0 && z.3 > 0)
+        .map(|&(x, y, width, height)| deskrust_protocol::about::Monitor {
+            x,
+            y,
+            width,
+            height,
+            main: false,
+        })
+        .collect();
+    let main = list
+        .iter()
+        .position(|m| m.contains(0, 0))
+        .or_else(|| (!list.is_empty()).then_some(0));
+    if let Some(i) = main {
+        list[i].main = true;
+    }
+    list
+}
+
 fn barriers(zones: &[(i32, i32, i32, i32)], sides: u32) -> Vec<Barrier> {
     let mut out = Vec::new();
     let mut id = 1u32;
@@ -576,6 +611,7 @@ async fn run(
             width: x1 - x0,
             height: y1 - y0,
         };
+        s.monitors = monitors_of(zones);
         if s.cursor == (0, 0) {
             s.cursor = s.shape.center();
         }
@@ -708,10 +744,20 @@ async fn run(
                     EiEvent::DeviceAdded(added) => {
                         if let Some(keymap) = added.device.keymap() {
                             match read_keymap_text(keymap) {
-                                Ok(text) => match translator.set_keymap(&text) {
-                                    Ok(()) => log::info!("capture keymap loaded"),
-                                    Err(e) => log::warn!("cannot parse the capture keymap: {e}"),
-                                },
+                                Ok(text) => {
+                                    if let Some(name) = crate::about::xkb_layout_name(
+                                        &String::from_utf8_lossy(&text),
+                                    ) {
+                                        log::info!("keyboard layout: {name}");
+                                        lock().layout = name;
+                                    }
+                                    match translator.set_keymap(&text) {
+                                        Ok(()) => log::info!("capture keymap loaded"),
+                                        Err(e) => {
+                                            log::warn!("cannot parse the capture keymap: {e}");
+                                        }
+                                    }
+                                }
                                 Err(e) => log::warn!("cannot read the capture keymap: {e}"),
                             }
                         }
@@ -862,6 +908,16 @@ mod tests {
                 y_delta: -60
             }]
         );
+    }
+
+    #[test]
+    fn zones_become_monitors() {
+        let m = super::monitors_of(&[(1920, 0, 2560, 1440), (0, 0, 1920, 1080), (0, 0, 0, 5)]);
+        assert_eq!(m.len(), 2);
+        assert!(!m[0].main);
+        assert!(m[1].main);
+        assert_eq!((m[0].x, m[0].width), (1920, 2560));
+        assert!(super::monitors_of(&[]).is_empty());
     }
 
     #[test]

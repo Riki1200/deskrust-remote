@@ -10,7 +10,7 @@ use crate::i18n::tr;
 use crate::theme;
 use deskrust_config::Layout;
 use deskrust_ipc::{Flow, PeerStats, Role, Stats, Transport};
-use deskrust_protocol::about::{About, Link};
+use deskrust_protocol::about::{About, Link, TYPING_CMD, TYPING_OWN};
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
@@ -351,7 +351,25 @@ impl Activity {
                 color: p.accent,
                 label: tr("Cursor on"),
                 value: cursor,
-                sub: stats.cursor.as_ref().map(|c| format!("{}, {}", c.x, c.y)),
+                sub: stats.cursor.as_ref().map(|c| {
+                    let mut s = format!("{}, {}", c.x, c.y);
+                    let list = if c.screen.eq_ignore_ascii_case(&stats.name) {
+                        stats.about.as_ref()
+                    } else {
+                        stats
+                            .peers
+                            .iter()
+                            .find(|p| p.name.eq_ignore_ascii_case(&c.screen))
+                            .and_then(|p| p.about.as_ref())
+                    }
+                    .map_or(&[][..], |a| a.screens.as_slice());
+                    if list.len() >= 2 {
+                        if let Some((i, _)) = draw::monitor_at(list, (c.x, c.y)) {
+                            s.push_str(&format!(" · {} {}/{}", tr("monitor"), i + 1, list.len()));
+                        }
+                    }
+                    s
+                }),
                 line: None,
             },
             Tile {
@@ -383,13 +401,14 @@ impl Activity {
         // Rows that come out even: 5, or 3 + 2, or 2 + 2 + 1.
         let per_row = if width >= 5.0 * 150.0 {
             5
-        } else if width >= 3.0 * 140.0 {
+        } else if width >= 3.0 * 150.0 {
             3
         } else {
             2
         };
+        // A shorter last row is spread over the whole width: no hole.
         for row in tiles.chunks(per_row) {
-            ui.columns(per_row, |cols| {
+            ui.columns(row.len(), |cols| {
                 for (col, t) in cols.iter_mut().zip(row) {
                     tile(col, t, p);
                 }
@@ -437,10 +456,16 @@ fn tile(ui: &mut egui::Ui, t: &Tile<'_>, p: theme::Palette) {
                         .family(theme::strong_family()),
                 );
             });
+            // Long names get a smaller size before they are cut.
+            let size = if t.value.chars().count() > 9 {
+                17.0
+            } else {
+                21.0
+            };
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(&t.value)
-                        .size(21.0)
+                        .size(size)
                         .family(theme::strong_family()),
                 )
                 .truncate(),
@@ -590,6 +615,7 @@ fn facts(
     about: Option<&About>,
     size: (i32, i32),
     link: (Link, &str, Option<Transport>),
+    cursor: Option<(i32, i32)>,
     p: theme::Palette,
 ) {
     ui.spacing_mut().item_spacing.y = 5.0;
@@ -646,6 +672,7 @@ fn facts(
             );
         });
     }
+    monitor_rows(ui, &a.screens, cursor, p);
     if let Some(b) = a.battery {
         let state = if b.charging {
             tr("charging")
@@ -666,12 +693,155 @@ fn facts(
     icon_row(ui, &via, |pt, r| {
         draw::link_icon(pt, r.center(), 15.0, kind, p.dim);
     });
+    keyboard_rows(ui, a, p);
     if !a.app.is_empty() {
         ui.label(
             egui::RichText::new(format!("DeskRust Remote {}", a.app))
                 .size(12.0)
                 .color(p.dim),
         );
+    }
+}
+
+/// The keyboard layout, and on a client how it types the server's keys.
+fn keyboard_rows(ui: &mut egui::Ui, a: &About, p: theme::Palette) {
+    if a.keyboard.is_empty() && a.typing.is_empty() {
+        return;
+    }
+    let name = if a.keyboard.is_empty() {
+        tr("Keyboard").to_owned()
+    } else {
+        a.keyboard.clone()
+    };
+    icon_row(ui, &name, |pt, r| {
+        let body = Rect::from_center_size(r.center(), Vec2::new(16.0, 10.0));
+        pt.rect_stroke(
+            body,
+            CornerRadius::same(2),
+            Stroke::new(1.3_f32, p.dim),
+            StrokeKind::Inside,
+        );
+        for row in 0..2 {
+            for col in 0..4 {
+                #[allow(clippy::cast_precision_loss)]
+                let at =
+                    body.left_top() + Vec2::new(3.5 + col as f32 * 3.0, 3.5 + row as f32 * 3.0);
+                pt.circle_filled(at, 0.8, p.dim);
+            }
+        }
+    });
+    if !a.typing.is_empty() {
+        let mut text = if a.typing.starts_with(TYPING_OWN) {
+            tr("Types the server's keys with its own layout")
+        } else {
+            tr("Types the characters the server sends")
+        }
+        .to_owned();
+        if a.typing.ends_with(TYPING_CMD) {
+            text.push_str(" · ");
+            text.push_str(tr("Ctrl works as Command"));
+        }
+        ui.label(egui::RichText::new(text).size(12.5).color(p.dim));
+    }
+}
+
+/// Whether two layout names are the same layout, loosely: "Spanish (Latin
+/// American)" and "Latin American" are; "ABC", "US" and "English (US)" are.
+fn same_layout(a: &str, b: &str) -> bool {
+    let norm = |s: &str| {
+        let n: String = s
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_lowercase())
+            .collect();
+        let n = n.strip_prefix("english").map(str::to_owned).unwrap_or(n);
+        if n == "abc" { "us".to_owned() } else { n }
+    };
+    let (a, b) = (norm(a), norm(b));
+    if a.is_empty() || b.is_empty() {
+        return true;
+    }
+    a == b || a.contains(&b) || b.contains(&a)
+}
+
+/// The client types the server's keys with its own layout, and the two
+/// layouts differ: say what that means, once per connection card.
+fn layout_hint(ui: &mut egui::Ui, server: &About, client: &About, p: theme::Palette) {
+    if !client.typing.starts_with(TYPING_OWN)
+        || server.keyboard.is_empty()
+        || client.keyboard.is_empty()
+        || same_layout(&server.keyboard, &client.keyboard)
+    {
+        return;
+    }
+    egui::Frame::new()
+        .fill(p.warning.gamma_multiply(0.1))
+        .stroke(Stroke::new(1.0_f32, p.warning.gamma_multiply(0.5)))
+        .corner_radius(CornerRadius::same(10))
+        .inner_margin(egui::Margin::symmetric(12, 10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(
+                egui::RichText::new(tr("The keyboard layouts differ"))
+                    .family(theme::strong_family())
+                    .color(p.warning),
+            );
+            ui.label(
+                egui::RichText::new(format!(
+                    "{}: {}  ·  {}: {}",
+                    server.name, server.keyboard, client.name, client.keyboard
+                ))
+                .size(12.5),
+            );
+            ui.label(
+                egui::RichText::new(tr(
+                    "Each key types what the layout of the computer with the cursor says. To type what is printed on the keys, choose the same layout on both computers.",
+                ))
+                .size(12.5)
+                .color(p.dim),
+            );
+        });
+}
+
+/// One line per monitor when there are several: number, size, the main
+/// one, and the one the cursor is on.
+fn monitor_rows(
+    ui: &mut egui::Ui,
+    list: &[deskrust_protocol::about::Monitor],
+    cursor: Option<(i32, i32)>,
+    p: theme::Palette,
+) {
+    if list.len() < 2 {
+        return;
+    }
+    let lit = cursor
+        .and_then(|c| draw::monitor_at(list, c))
+        .map(|(i, _)| i);
+    for (i, m) in list.iter().enumerate() {
+        let on = lit == Some(i);
+        let mut text = format!("{} {} · {} × {}", tr("Monitor"), i + 1, m.width, m.height);
+        if m.main {
+            text.push_str(&format!(" · {}", tr("main")));
+        }
+        if on {
+            text.push_str(&format!(" · {}", tr("cursor here")));
+        }
+        icon_row(ui, &text, |pt, r| {
+            let c = r.center();
+            pt.circle_filled(c, 7.0, if on { p.accent } else { p.raised });
+            pt.circle_stroke(
+                c,
+                7.0,
+                Stroke::new(1.0_f32, if on { p.accent } else { p.border }),
+            );
+            pt.text(
+                c,
+                egui::Align2::CENTER_CENTER,
+                (i + 1).to_string(),
+                egui::FontId::new(9.5, theme::strong_family()),
+                if on { Color32::WHITE } else { p.text },
+            );
+        });
     }
 }
 
@@ -733,15 +903,18 @@ fn connection_card(
     let width = ui.available_width();
     let dev_w = (width * 0.3).clamp(90.0, 220.0);
     let dev_h = draw::height_for(dev_w);
+    // Several monitors side by side get more room, within reason.
+    let side_w = |about: Option<&About>| (dev_w * draw::wide_factor(about)).min(width * 0.4);
+    let (left_w, right_w) = (side_w(stats.about.as_ref()), side_w(peer.about.as_ref()));
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, dev_h + 16.0), Sense::hover());
     let painter = ui.painter_at(rect);
     let left = Rect::from_min_size(
         rect.left_top() + Vec2::new(4.0, 8.0),
-        Vec2::new(dev_w, dev_h),
+        Vec2::new(left_w, dev_h),
     );
     let right = Rect::from_min_size(
-        Pos2::new(rect.right() - dev_w - 4.0, rect.top() + 8.0),
-        Vec2::new(dev_w, dev_h),
+        Pos2::new(rect.right() - right_w - 4.0, rect.top() + 8.0),
+        Vec2::new(right_w, dev_h),
     );
     let mine = draw::computer(
         &painter,
@@ -835,6 +1008,7 @@ fn connection_card(
             stats.about.as_ref(),
             (stats.width, stats.height),
             my_link,
+            my_cursor,
             p,
         );
     };
@@ -845,6 +1019,7 @@ fn connection_card(
             peer.about.as_ref(),
             (peer.width, peer.height),
             their_link,
+            their_cursor,
             p,
         );
     };
@@ -857,6 +1032,14 @@ fn connection_card(
             me(&mut cols[0]);
             cols[1].with_layout(egui::Layout::top_down(egui::Align::Max), |ui| them(ui));
         });
+    }
+    let (server, client) = match stats.role {
+        Role::Server => (stats.about.as_ref(), peer.about.as_ref()),
+        Role::Client => (peer.about.as_ref(), stats.about.as_ref()),
+    };
+    if let (Some(s), Some(c)) = (server, client) {
+        ui.add_space(6.0);
+        layout_hint(ui, s, c, p);
     }
 
     ui.add_space(10.0);
@@ -1058,18 +1241,39 @@ struct Spot<'a> {
 /// cursor lit and the cursor on it.
 fn map(ui: &mut egui::Ui, stats: &Stats, layout: Option<&Layout>, time: f64) {
     let p = theme::pal(ui);
-    let subtitle = match &stats.cursor {
-        Some(c) => format!("{}  ·  {}: {}, {}", c.screen, tr("cursor at"), c.x, c.y),
-        None => tr("The cursor is on the server").to_owned(),
-    };
-    theme::card_title(ui, tr("Live map"), Some(&subtitle));
-
     let peer_of = |name: &str| {
         stats
             .peers
             .iter()
             .find(|p| p.name.eq_ignore_ascii_case(name))
     };
+    let about_of = |name: &str| {
+        if name.eq_ignore_ascii_case(&stats.name) {
+            stats.about.as_ref()
+        } else {
+            peer_of(name).and_then(|p| p.about.as_ref())
+        }
+    };
+    let subtitle = match &stats.cursor {
+        Some(c) => {
+            let mut s = format!("{}  ·  {}: {}, {}", c.screen, tr("cursor at"), c.x, c.y);
+            let list = about_of(&c.screen).map_or(&[][..], |a| a.screens.as_slice());
+            if list.len() >= 2 {
+                if let Some((i, _)) = draw::monitor_at(list, (c.x, c.y)) {
+                    s.push_str(&format!(
+                        "  ·  {} {} {} {}",
+                        tr("monitor"),
+                        i + 1,
+                        tr("of"),
+                        list.len()
+                    ));
+                }
+            }
+            s
+        }
+        None => tr("The cursor is on the server").to_owned(),
+    };
+    theme::card_title(ui, tr("Live map"), Some(&subtitle));
     let mut spots = Vec::new();
     match (stats.role, layout) {
         (Role::Server, Some(layout)) => {
@@ -1195,8 +1399,11 @@ fn map(ui: &mut egui::Ui, stats: &Stats, layout: Option<&Layout>, time: f64) {
             egui::FontId::new(13.5, theme::strong_family()),
             if t.connected { p.text } else { p.dim },
         );
+        let monitors = t.about.map_or(0, |a| a.screens.len());
         let detail = if !t.connected {
             tr("not connected").to_owned()
+        } else if monitors >= 2 {
+            format!("{monitors} {} · {} × {}", tr("monitors"), t.width, t.height)
         } else if t.width > 0 {
             format!("{} × {}", t.width, t.height)
         } else {
@@ -1215,6 +1422,15 @@ fn map(ui: &mut egui::Ui, stats: &Stats, layout: Option<&Layout>, time: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn layouts_compare_loosely() {
+        assert!(same_layout("Spanish (Latin American)", "Latin American"));
+        assert!(same_layout("English (US)", "ABC"));
+        assert!(same_layout("English (US)", "US"));
+        assert!(!same_layout("Spanish (Latin American)", "Spanish ISO"));
+        assert!(!same_layout("German", "French"));
+    }
 
     #[test]
     fn sizes_and_durations_read_well() {

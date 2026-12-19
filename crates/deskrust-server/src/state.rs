@@ -220,6 +220,16 @@ impl<S: ServerScreen> Server<S> {
     }
 
     #[must_use]
+    /// Where this computer's monitors are, when its screen knows.
+    pub fn primary_monitors(&self) -> Vec<deskrust_protocol::about::Monitor> {
+        self.primary.monitors()
+    }
+
+    /// This computer's keyboard layout, when its screen knows.
+    pub fn primary_keyboard_layout(&self) -> String {
+        self.primary.keyboard_layout()
+    }
+
     pub fn primary_name(&self) -> &str {
         &self.primary_name
     }

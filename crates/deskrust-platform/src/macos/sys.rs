@@ -56,6 +56,24 @@ pub(crate) fn desktop_bounds() -> Rect {
     }
 }
 
+/// Each active display in global coordinates, and whether it is the main
+/// one (the menu bar's).
+pub(crate) fn display_rects() -> Vec<(Rect, bool)> {
+    let mut ids: [CGDirectDisplayID; 32] = [0; 32];
+    let mut count: u32 = 0;
+    // SAFETY: both pointers are to live locals; the buffer holds 32 ids
+    // and we pass 32 as its capacity.
+    let err = unsafe { CGGetActiveDisplayList(32, ids.as_mut_ptr(), &raw mut count) };
+    if err.0 != 0 {
+        return Vec::new();
+    }
+    let main = CGMainDisplayID();
+    ids[..(count as usize).min(32)]
+        .iter()
+        .map(|&id| (to_rect(CGDisplayBounds(id)), id == main))
+        .collect()
+}
+
 /// How many displays are on.
 pub(crate) fn display_count() -> u16 {
     let mut ids: [CGDirectDisplayID; 32] = [0; 32];

@@ -763,14 +763,14 @@
 > plugged in
 < na tomada
 
-> KEYBOARD OF THIS MAC
-< TECLADO DESTE MAC
+> KEYBOARD OF THIS COMPUTER
+< TECLADO DESTE COMPUTADOR
 
-> Type with this Mac's keyboard layout
-< Digitar com o layout de teclado deste Mac
+> Type with this computer's keyboard layout
+< Digitar com o layout de teclado deste computador
 
-> Each key types what it types on this Mac, as if the keyboard were plugged in here. Needs DeskRust Remote on the server; with Deskflow, the server's characters are typed.
-< Cada tecla digita o que digita neste Mac, como se o teclado estivesse ligado aqui. Precisa do DeskRust Remote no servidor; com o Deskflow, são digitados os caracteres do servidor.
+> Each key types what it types on this computer, as if the keyboard were plugged in here. Needs DeskRust Remote on the server; with Deskflow, the server's characters are typed.
+< Cada tecla digita o que digita neste computador, como se o teclado estivesse ligado aqui. Requer o DeskRust Remote no servidor; com o Deskflow são digitados os caracteres do servidor.
 
 > Ctrl works as Command
 < Ctrl funciona como Command
@@ -780,3 +780,33 @@
 
 > A Mac with DeskRust Remote sets Ctrl and Command itself: Settings → Keyboard of this Mac, on the Mac.
 < Um Mac com DeskRust Remote define Ctrl e Command por conta própria: Ajustes → Teclado deste Mac, no Mac.
+
+> Monitor
+< Monitor
+
+> main
+< principal
+
+> cursor here
+< o cursor está aqui
+
+> monitor
+< monitor
+
+> of
+< de
+
+> Keyboard
+< Teclado
+
+> Types the server's keys with its own layout
+< Digita as teclas do servidor com o seu próprio layout
+
+> Types the characters the server sends
+< Digita os caracteres que o servidor envia
+
+> The keyboard layouts differ
+< Os layouts de teclado são diferentes
+
+> Each key types what the layout of the computer with the cursor says. To type what is printed on the keys, choose the same layout on both computers.
+< Cada tecla digita o que diz o layout do computador onde está o cursor. Para digitar o que está impresso nas teclas, escolha o mesmo layout nos dois computadores.

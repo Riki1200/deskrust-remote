@@ -84,6 +84,8 @@ struct Shared {
     keyboard: Keyboard,
     buttons: HashSet<u32>,
     clipboards: [Option<ClipboardData>; 2],
+    /// Press the server's physical keys and let this layout type.
+    physical: Option<crate::phys_keys::KeyOrigin>,
 }
 
 impl Shared {
@@ -379,6 +381,7 @@ fn ei_thread(
             keyboard: Keyboard::default(),
             buttons: HashSet::new(),
             clipboards: [None, None],
+            physical: None,
         }));
         if ready.send(Ok(Arc::clone(&shared))).is_err() {
             return;
@@ -527,9 +530,23 @@ impl ClientScreen for EiScreen {
         s.on_screen = false;
     }
 
+    fn physical_keys(&mut self, origin: Option<crate::phys_keys::KeyOrigin>) {
+        crate::log_physical(origin);
+        self.lock().physical = origin;
+    }
+
     fn key_down(&mut self, key: KeyId, _mask: ModifierMask, button: KeyButton, _language: &str) {
         let mut s = self.lock();
         let mut keyboard = std::mem::take(&mut s.keyboard);
+        if let Some(e) = s
+            .physical
+            .and_then(|o| crate::phys_keys::evdev_code(o, button))
+        {
+            // libei takes evdev codes.
+            keyboard.press_code(&mut KeyEmitter(&mut s), button, u32::from(e));
+            s.keyboard = keyboard;
+            return;
+        }
         let typed = keyboard.key_down(&mut KeyEmitter(&mut s), key, button);
         s.keyboard = keyboard;
         if !typed {

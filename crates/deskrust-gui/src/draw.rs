@@ -6,7 +6,7 @@
 //! same on every system and at every size.
 
 use crate::theme::{self, Palette};
-use deskrust_protocol::about::{About, Battery, Link, System};
+use deskrust_protocol::about::{About, Battery, Link, Monitor, System};
 use eframe::egui::{
     Align2, Color32, CornerRadius, FontId, Mesh, Painter, Pos2, Rect, Shape, Stroke, StrokeKind,
     Vec2,
@@ -267,11 +267,16 @@ pub(crate) fn computer(
     time: f64,
 ) -> Rect {
     let laptop = m.about.is_some_and(|a| a.battery.is_some());
+    let monitors = m
+        .about
+        .map(|a| a.screens.as_slice())
+        .filter(|s| s.len() >= 2);
+    let bounds = monitors.map(union);
     #[allow(clippy::cast_precision_loss)]
-    let aspect = if m.width > 0 && m.height > 0 {
-        (m.width as f32 / m.height as f32).clamp(0.5, 3.6)
-    } else {
-        16.0 / 10.0
+    let aspect = match bounds {
+        Some(b) => (b.width as f32 / b.height as f32).clamp(0.5, 4.5),
+        None if m.width > 0 && m.height > 0 => (m.width as f32 / m.height as f32).clamp(0.5, 3.6),
+        None => 16.0 / 10.0,
     };
     let base_h = if laptop {
         rect.height() * 0.07
@@ -310,6 +315,31 @@ pub(crate) fn computer(
         StrokeKind::Inside,
     );
     let screen = frame.shrink(frame.width().min(frame.height()) * 0.05 + 2.0);
+    if let (Some(list), Some(b)) = (monitors, bounds) {
+        let at = monitor_panels(painter, screen, list, b, m.cursor, tint, p);
+        stand(painter, frame, base_h, laptop, p);
+        if let Some(a) = m.about {
+            let label = short_os(a);
+            let main = list.iter().position(|x| x.main).unwrap_or(0);
+            if let Some(r) = at
+                .get(main)
+                .filter(|r| r.height() > 30.0 && !label.is_empty())
+            {
+                painter.text(
+                    r.left_bottom() + Vec2::new(6.0, -4.0),
+                    Align2::LEFT_BOTTOM,
+                    label,
+                    FontId::new((r.height() * 0.14).clamp(9.0, 12.0), theme::strong_family()),
+                    p.text.gamma_multiply(0.75),
+                );
+            }
+        }
+        if let Some((x, y)) = m.cursor {
+            let dot = Pos2::new(screen_x(screen, b, x), screen_y(screen, b, y));
+            cursor_dot(painter, dot, p, time);
+        }
+        return screen;
+    }
     gradient(
         painter,
         screen,
@@ -332,6 +362,20 @@ pub(crate) fn computer(
             );
         }
     }
+    stand(painter, frame, base_h, laptop, p);
+    if let (Some((x, y)), true) = (m.cursor, m.width > 0 && m.height > 0) {
+        #[allow(clippy::cast_precision_loss)]
+        let at = Pos2::new(
+            screen.left() + screen.width() * (x as f32 / m.width as f32).clamp(0.0, 1.0),
+            screen.top() + screen.height() * (y as f32 / m.height as f32).clamp(0.0, 1.0),
+        );
+        cursor_dot(painter, at, p, time);
+    }
+    screen
+}
+
+/// The laptop's lip or the monitor's stand under `frame`.
+fn stand(painter: &Painter, frame: Rect, base_h: f32, laptop: bool, p: Palette) {
     if laptop {
         let lip = Rect::from_min_max(
             Pos2::new(frame.left() - frame.width() * 0.08, frame.bottom()),
@@ -367,15 +411,133 @@ pub(crate) fn computer(
         );
         painter.rect_filled(foot, CornerRadius::same(3), p.border);
     }
-    if let (Some((x, y)), true) = (m.cursor, m.width > 0 && m.height > 0) {
-        #[allow(clippy::cast_precision_loss)]
-        let at = Pos2::new(
-            screen.left() + screen.width() * (x as f32 / m.width as f32).clamp(0.0, 1.0),
-            screen.top() + screen.height() * (y as f32 / m.height as f32).clamp(0.0, 1.0),
-        );
-        cursor_dot(painter, at, p, time);
+}
+
+/// How much wider than usual to draw a computer whose monitors sit side
+/// by side, so they are not tiny: 1 for one monitor, up to 1.7.
+pub(crate) fn wide_factor(about: Option<&About>) -> f32 {
+    let Some(list) = about.map(|a| a.screens.as_slice()).filter(|s| s.len() >= 2) else {
+        return 1.0;
+    };
+    let b = union(list);
+    #[allow(clippy::cast_precision_loss)]
+    let aspect = b.width as f32 / b.height as f32;
+    (aspect / 1.7).clamp(1.0, 1.7)
+}
+
+/// The smallest rectangle holding every monitor.
+pub(crate) fn union(list: &[Monitor]) -> Monitor {
+    let left = list.iter().map(|m| m.x).min().unwrap_or(0);
+    let top = list.iter().map(|m| m.y).min().unwrap_or(0);
+    let right = list.iter().map(|m| m.x + m.width).max().unwrap_or(1);
+    let bottom = list.iter().map(|m| m.y + m.height).max().unwrap_or(1);
+    Monitor {
+        x: left,
+        y: top,
+        width: (right - left).max(1),
+        height: (bottom - top).max(1),
+        main: false,
     }
-    screen
+}
+
+/// The monitor holding the cursor: its index (from 0) and itself.
+pub(crate) fn monitor_at(list: &[Monitor], cursor: (i32, i32)) -> Option<(usize, Monitor)> {
+    list.iter()
+        .copied()
+        .enumerate()
+        .find(|(_, m)| m.contains(cursor.0, cursor.1))
+}
+
+/// Where the arrangement `b` sits in `screen`: scaled to fit, centred.
+fn fit(screen: Rect, b: Monitor) -> (f32, Vec2) {
+    #[allow(clippy::cast_precision_loss)]
+    let (bw, bh) = (b.width as f32, b.height as f32);
+    let scale = (screen.width() / bw).min(screen.height() / bh);
+    let offset = Vec2::new(
+        (screen.width() - bw * scale) / 2.0,
+        (screen.height() - bh * scale) / 2.0,
+    );
+    (scale, offset)
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn screen_x(screen: Rect, b: Monitor, x: i32) -> f32 {
+    let (scale, offset) = fit(screen, b);
+    let x = x.clamp(b.x, b.x + b.width);
+    screen.left() + offset.x + (x - b.x) as f32 * scale
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn screen_y(screen: Rect, b: Monitor, y: i32) -> f32 {
+    let (scale, offset) = fit(screen, b);
+    let y = y.clamp(b.y, b.y + b.height);
+    screen.top() + offset.y + (y - b.y) as f32 * scale
+}
+
+/// Each monitor as its own panel, where it really sits: numbered, the main
+/// one with a menu bar, the one with the cursor lit. Returns the panels.
+fn monitor_panels(
+    painter: &Painter,
+    screen: Rect,
+    list: &[Monitor],
+    b: Monitor,
+    cursor: Option<(i32, i32)>,
+    tint: Color32,
+    p: Palette,
+) -> Vec<Rect> {
+    painter.rect_filled(screen, CornerRadius::same(3), p.bg);
+    let lit = cursor.and_then(|c| monitor_at(list, c)).map(|(i, _)| i);
+    let mut panels = Vec::with_capacity(list.len());
+    for (i, mon) in list.iter().enumerate() {
+        let r = Rect::from_min_max(
+            Pos2::new(screen_x(screen, b, mon.x), screen_y(screen, b, mon.y)),
+            Pos2::new(
+                screen_x(screen, b, mon.x + mon.width),
+                screen_y(screen, b, mon.y + mon.height),
+            ),
+        )
+        .shrink(1.5);
+        let on = lit == Some(i);
+        gradient(
+            painter,
+            r,
+            tint.gamma_multiply(if on { 0.55 } else { 0.32 }),
+            tint.gamma_multiply(if on { 0.16 } else { 0.06 }),
+        );
+        if mon.main && r.height() > 18.0 {
+            let bar = Rect::from_min_size(
+                r.min,
+                Vec2::new(r.width(), (r.height() * 0.06).clamp(2.0, 5.0)),
+            );
+            painter.rect_filled(bar, CornerRadius::ZERO, p.text.gamma_multiply(0.18));
+        }
+        painter.rect_stroke(
+            r,
+            CornerRadius::same(2),
+            Stroke::new(
+                if on { 2.0_f32 } else { 1.0 },
+                if on {
+                    p.accent
+                } else {
+                    p.text.gamma_multiply(0.22)
+                },
+            ),
+            StrokeKind::Inside,
+        );
+        if r.height() > 22.0 && r.width() > 22.0 {
+            let c = r.left_top() + Vec2::new(10.0, 10.0 + if mon.main { 3.0 } else { 0.0 });
+            painter.circle_filled(c, 7.0, if on { p.accent } else { p.raised });
+            painter.text(
+                c,
+                Align2::CENTER_CENTER,
+                (i + 1).to_string(),
+                FontId::new(9.5, theme::strong_family()),
+                if on { Color32::WHITE } else { p.text },
+            );
+        }
+        panels.push(r);
+    }
+    panels
 }
 
 /// The cursor: a dot with a ring that pulses.

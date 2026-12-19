@@ -1003,6 +1003,110 @@ pub(crate) fn battery() -> Option<(u8, bool, bool)> {
 }
 
 /// How many monitors are on.
+/// Each monitor in virtual-screen coordinates, and whether it is the
+/// primary one.
+pub(crate) fn monitor_rects() -> Vec<(Rect, bool)> {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::Graphics::Gdi::{
+        EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO,
+    };
+    use windows_sys::core::BOOL;
+    const PRIMARY: u32 = 1; // MONITORINFOF_PRIMARY
+
+    unsafe extern "system" fn each(
+        monitor: HMONITOR,
+        _dc: HDC,
+        _rect: *mut RECT,
+        data: LPARAM,
+    ) -> BOOL {
+        // SAFETY: `data` is the address of the Vec below, alive for the
+        // whole EnumDisplayMonitors call, which calls us on its thread.
+        let list = unsafe { &mut *(data as *mut Vec<(Rect, bool)>) };
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            rcMonitor: RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            },
+            rcWork: RECT {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            },
+            dwFlags: 0,
+        };
+        // SAFETY: `info` is a live MONITORINFO with its size set.
+        if unsafe { GetMonitorInfoW(monitor, &raw mut info) } != 0 && list.len() < 32 {
+            let r = info.rcMonitor;
+            list.push((
+                Rect {
+                    x: r.left,
+                    y: r.top,
+                    width: r.right - r.left,
+                    height: r.bottom - r.top,
+                },
+                info.dwFlags & PRIMARY != 0,
+            ));
+        }
+        1
+    }
+
+    let mut list: Vec<(Rect, bool)> = Vec::new();
+    // SAFETY: no DC and no clip: every monitor; the callback only touches
+    // `list` through the pointer we pass, which outlives the call.
+    unsafe {
+        EnumDisplayMonitors(
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            Some(each),
+            &raw mut list as LPARAM,
+        );
+    }
+    list
+}
+
+/// The keyboard layout's name as Windows shows it ("Latin American"),
+/// from its id and the registry.
+pub(crate) fn keyboard_layout_name() -> Option<String> {
+    use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayoutNameW;
+    let mut id = [0u16; 9]; // KL_NAMELENGTH
+    // SAFETY: the buffer holds KL_NAMELENGTH characters, as required.
+    if unsafe { GetKeyboardLayoutNameW(id.as_mut_ptr()) } == 0 {
+        return None;
+    }
+    let id = String::from_utf16_lossy(&id[..id.iter().position(|&c| c == 0).unwrap_or(8)]);
+    let key: Vec<u16> = format!("SYSTEM\\CurrentControlSet\\Control\\Keyboard Layouts\\{id}")
+        .encode_utf16()
+        .chain(Some(0))
+        .collect();
+    let value: Vec<u16> = "Layout Text".encode_utf16().chain(Some(0)).collect();
+    let mut buf = [0u16; 128];
+    let mut size = u32::try_from(std::mem::size_of_val(&buf)).unwrap_or(0);
+    // SAFETY: key and value are NUL-terminated; `buf` holds `size` bytes,
+    // which the call updates to what it wrote.
+    let err = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            key.as_ptr(),
+            value.as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            buf.as_mut_ptr().cast(),
+            &raw mut size,
+        )
+    };
+    if err != 0 {
+        return Some(id);
+    }
+    let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    let name = String::from_utf16_lossy(&buf[..len]);
+    Some(if name.trim().is_empty() { id } else { name })
+}
+
 pub(crate) fn monitor_count() -> u16 {
     // SAFETY: a plain value query.
     u16::try_from(unsafe { GetSystemMetrics(SM_CMONITORS) }).unwrap_or(0)

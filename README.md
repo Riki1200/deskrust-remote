@@ -37,22 +37,28 @@ account: computers talk to each other directly, encrypted with TLS.
   Same encryption and signatures over both. See [Bluetooth](#bluetooth).
 - **Follows network changes**: switching Wi-Fi, joining a hotspot or
   plugging a cable in reconnects within a second.
+- **Reconnects almost at once**: a lost computer is noticed in about three
+  seconds, retries come every half second at first, and a client waits
+  only one second for the network before trying Bluetooth too.
 - **Live activity, drawn**: each connection as two computers joined by
   their link (Wi-Fi, cable, Bluetooth, USB, VPN or the same computer) with
   the traffic flowing along it, latency and encryption; a map of the
   screens with the cursor on it; what each computer sends and receives
   (mouse, keys, clipboard, bytes) as rings and a one-minute graph.
 - **Knows the other computer**: two DeskRust Remotes tell each other their
-  system and version, desktop, screen size and number of monitors,
-  battery, and how they are connected. With Deskflow on the other side
+  system and version, desktop, screen size, each monitor and where it
+  sits, keyboard layout, battery, and how they are connected. A computer
+  with two monitors is drawn as one computer with both, numbered, the one
+  with the cursor lit. With Deskflow on the other side
   everything else still works; that part just stays empty.
 - **A log that explains itself**: recognised problems with what to do,
   filters, search and folded repeats.
 - **Clipboard sharing**: text, HTML and images.
-- **Each Mac keeps its own keyboard**: with a DeskRust server, a Mac
-  client types the server's physical keys with the Mac's own layout,
-  as if the keyboard were plugged into it, and decides itself whether a PC
-  keyboard's Ctrl works as Command (Settings → Keyboard of this Mac).
+- **Each computer keeps its own keyboard**: with a DeskRust server, a
+  client (macOS, Windows, Linux) types the server's physical keys with its
+  own layout, as if the keyboard were plugged into it; a Mac also decides
+  itself whether a PC keyboard's Ctrl works as Command (Settings →
+  Keyboard of this computer). Activity warns when the two layouts differ.
 - **Keyboard layouts**: a client warns when it lacks one of the server's
   layouts (X11 and Windows).
 - **Screensaver**: clients follow the server's screensaver (X11, Windows;

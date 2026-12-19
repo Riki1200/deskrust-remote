@@ -119,6 +119,78 @@ impl Link {
     }
 }
 
+/// One monitor, in the desktop's coordinates (the ones the cursor uses).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Monitor {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    /// The main monitor (menu bar, taskbar).
+    pub main: bool,
+}
+
+impl Monitor {
+    /// Whether the point is on this monitor.
+    #[must_use]
+    pub fn contains(&self, x: i32, y: i32) -> bool {
+        x >= self.x
+            && y >= self.y
+            && i64::from(x) < i64::from(self.x) + i64::from(self.width)
+            && i64::from(y) < i64::from(self.y) + i64::from(self.height)
+    }
+}
+
+/// The client types the server's physical keys with its own layout.
+pub const TYPING_OWN: &str = "own";
+/// The client types the characters the server worked out.
+pub const TYPING_CHARS: &str = "chars";
+/// Added to the typing mode (`own+cmd`) when Ctrl works as Command.
+pub const TYPING_CMD: &str = "+cmd";
+
+/// At most this many monitors are told.
+pub const MAX_MONITORS: usize = 16;
+
+/// `x,y,w,h,main;...`
+fn encode_monitors(list: &[Monitor]) -> String {
+    list.iter()
+        .take(MAX_MONITORS)
+        .map(|m| {
+            format!(
+                "{},{},{},{},{}",
+                m.x,
+                m.y,
+                m.width,
+                m.height,
+                u8::from(m.main)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(";")
+}
+
+fn decode_monitors(text: &str) -> Vec<Monitor> {
+    text.split(';')
+        .filter_map(|one| {
+            let mut n = one.split(',').map(|v| v.trim().parse::<i32>());
+            let (Some(Ok(x)), Some(Ok(y)), Some(Ok(width)), Some(Ok(height))) =
+                (n.next(), n.next(), n.next(), n.next())
+            else {
+                return None;
+            };
+            let main = matches!(n.next(), Some(Ok(1)));
+            (width > 0 && height > 0).then_some(Monitor {
+                x,
+                y,
+                width,
+                height,
+                main,
+            })
+        })
+        .take(MAX_MONITORS)
+        .collect()
+}
+
 /// A battery, when the computer has one.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Battery {
@@ -150,6 +222,16 @@ pub struct About {
     pub battery: Option<Battery>,
     /// How many monitors, 0 when unknown.
     pub monitors: u16,
+    /// Where each monitor is, when known; may be empty even when
+    /// [`monitors`](Self::monitors) is not.
+    pub screens: Vec<Monitor>,
+    /// The keyboard layout in use, as the system names it ("Spanish
+    /// (Latin American)", "Spanish ISO"); empty when unknown.
+    pub keyboard: String,
+    /// On a client, how it types the server's keys: [`TYPING_OWN`] or
+    /// [`TYPING_CHARS`], with [`TYPING_CMD`] added when Ctrl works as
+    /// Command. Empty on servers.
+    pub typing: String,
     /// The whole desktop in pixels, all monitors; 0 when unknown.
     pub width: i32,
     pub height: i32,
@@ -184,6 +266,15 @@ impl About {
             out.push(("chg", u8::from(b.charging).to_string()));
             out.push(("ac", u8::from(b.plugged).to_string()));
         }
+        if !self.screens.is_empty() {
+            out.push(("scr", encode_monitors(&self.screens)));
+        }
+        if !self.keyboard.is_empty() {
+            out.push(("kbd", clean(&self.keyboard)));
+        }
+        if !self.typing.is_empty() {
+            out.push(("kmode", clean(&self.typing)));
+        }
         out
     }
 
@@ -198,6 +289,9 @@ impl About {
             "arch" => self.arch = clean(value),
             "desk" => self.desktop = clean(value),
             "link" => self.link = Link::from_key(value),
+            "scr" => self.screens = decode_monitors(value),
+            "kbd" => self.keyboard = clean(value),
+            "kmode" => self.typing = clean(value),
             "if" => self.interface = clean(value),
             "mon" => self.monitors = value.parse().unwrap_or(0),
             "w" => self.width = value.parse().unwrap_or(0),
@@ -218,6 +312,15 @@ impl About {
                 self.battery = Some(b);
             }
             _ => {}
+        }
+    }
+
+    /// Take a screen's monitor list when the system gave none, and count
+    /// them.
+    pub fn use_monitors(&mut self, list: Vec<Monitor>) {
+        if self.screens.is_empty() && !list.is_empty() {
+            self.monitors = u16::try_from(list.len()).unwrap_or(self.monitors);
+            self.screens = list;
         }
     }
 
@@ -273,7 +376,44 @@ mod tests {
             monitors: 2,
             width: 3024,
             height: 1964,
+            screens: vec![
+                Monitor {
+                    x: 0,
+                    y: 0,
+                    width: 1512,
+                    height: 982,
+                    main: true,
+                },
+                Monitor {
+                    x: 1512,
+                    y: -200,
+                    width: 1920,
+                    height: 1080,
+                    main: false,
+                },
+            ],
+            keyboard: "Spanish ISO".into(),
+            typing: format!("{TYPING_OWN}{TYPING_CMD}"),
         }
+    }
+
+    #[test]
+    fn monitors_survive_and_junk_is_dropped() {
+        let back = About::decode(&sample().encode()).unwrap();
+        assert_eq!(back.screens, sample().screens);
+        assert!(back.screens[1].contains(2000, 0));
+        assert!(!back.screens[0].contains(2000, 0));
+        let junk = About::decode(b"scr=1,2;0,0,10,10,1;a,b,c,d;5,5,0,9").unwrap();
+        assert_eq!(
+            junk.screens,
+            vec![Monitor {
+                x: 0,
+                y: 0,
+                width: 10,
+                height: 10,
+                main: true
+            }]
+        );
     }
 
     #[test]

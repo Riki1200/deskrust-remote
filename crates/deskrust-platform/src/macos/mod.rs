@@ -21,8 +21,8 @@
 pub(crate) mod sys;
 
 use crate::mac_keys::{
-    button_for_keycode, flag_of_modifier_key, flags, flags_from_mask, is_modifier_key,
-    key_id_for_keycode, keycode_for_key_id, mask_from_flags, physical_flags, us_char_for_keycode,
+    button_for_keycode, flag_of_modifier_key, flags, flags_from_mask, flags_of_held,
+    is_modifier_key, key_id_for_keycode, keycode_for_key_id, mask_from_flags, us_char_for_keycode,
     us_keycode_for_char, wheel_lines,
 };
 use crate::{
@@ -233,6 +233,19 @@ impl MacScreen {
         by_id.or_else(|| crate::phys_keys::mac_keycode(origin, button))
     }
 
+    /// Flags for a key event in physical mode: the modifier keys held on
+    /// this Mac now, plus Caps Lock as the server has it. Taken from the
+    /// held keys, not the server's mask, so a released Command or Shift
+    /// never stays on (the server's mask lags behind its key events).
+    fn physical_flags_now(&self, mask: ModifierMask) -> u64 {
+        let caps = if mask & MOD_CAPS_LOCK != 0 {
+            flags::CAPS_LOCK
+        } else {
+            0
+        };
+        flags_of_held(self.pressed.values().map(|s| s.code)) | caps
+    }
+
     fn held_button(&self) -> Option<u32> {
         self.buttons.iter().position(|&b| b).map(|i| i as u32)
     }
@@ -289,9 +302,9 @@ impl ClientScreen for MacScreen {
         if let Some(code) = self.physical_code(key, button) {
             // This Mac's layout decides what the key types, Caps Lock
             // included, as with a keyboard plugged in here.
-            let f = physical_flags(mask) | flag_of_modifier_key(code).unwrap_or(0);
-            sys::post_key(code, true, f, None);
             self.pressed.insert(button, Sent { code, text: None });
+            let f = self.physical_flags_now(mask);
+            sys::post_key(code, true, f, None);
             return;
         }
         let f = flags_from_mask(mask & !MOD_CAPS_LOCK);
@@ -348,7 +361,14 @@ impl ClientScreen for MacScreen {
 
     fn key_up(&mut self, _key: KeyId, mask: ModifierMask, button: KeyButton) {
         if let Some(sent) = self.pressed.remove(&button) {
-            let f = flags_from_mask(mask & !MOD_CAPS_LOCK);
+            let f = if self.physical.is_some() {
+                self.physical_flags_now(mask)
+            } else {
+                // The released modifier is up, whatever the server's mask
+                // still says.
+                flags_from_mask(mask & !MOD_CAPS_LOCK)
+                    & !flag_of_modifier_key(sent.code).unwrap_or(0)
+            };
             sys::post_key(sent.code, false, f, sent.text.as_deref());
         }
     }

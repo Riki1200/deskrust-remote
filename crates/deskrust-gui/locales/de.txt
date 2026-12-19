@@ -763,14 +763,14 @@
 > plugged in
 < am Netz
 
-> KEYBOARD OF THIS MAC
-< TASTATUR DIESES MAC
+> KEYBOARD OF THIS COMPUTER
+< TASTATUR DIESES COMPUTERS
 
-> Type with this Mac's keyboard layout
-< Mit der Tastaturbelegung dieses Mac tippen
+> Type with this computer's keyboard layout
+< Mit dem Tastaturlayout dieses Computers tippen
 
-> Each key types what it types on this Mac, as if the keyboard were plugged in here. Needs DeskRust Remote on the server; with Deskflow, the server's characters are typed.
-< Jede Taste tippt, was sie auf diesem Mac tippt, als wäre die Tastatur hier angeschlossen. Braucht DeskRust Remote auf dem Server; mit Deskflow werden die Zeichen des Servers getippt.
+> Each key types what it types on this computer, as if the keyboard were plugged in here. Needs DeskRust Remote on the server; with Deskflow, the server's characters are typed.
+< Jede Taste tippt, was sie auf diesem Computer tippt, als wäre die Tastatur hier angeschlossen. Erfordert DeskRust Remote auf dem Server; mit Deskflow werden die Zeichen des Servers getippt.
 
 > Ctrl works as Command
 < Strg funktioniert als Befehlstaste
@@ -780,3 +780,33 @@
 
 > A Mac with DeskRust Remote sets Ctrl and Command itself: Settings → Keyboard of this Mac, on the Mac.
 < Ein Mac mit DeskRust Remote legt Strg und Befehlstaste selbst fest: Einstellungen → Tastatur dieses Mac, auf dem Mac.
+
+> Monitor
+< Monitor
+
+> main
+< Haupt
+
+> cursor here
+< Mauszeiger hier
+
+> monitor
+< Monitor
+
+> of
+< von
+
+> Keyboard
+< Tastatur
+
+> Types the server's keys with its own layout
+< Tippt die Tasten des Servers mit dem eigenen Layout
+
+> Types the characters the server sends
+< Tippt die Zeichen, die der Server sendet
+
+> The keyboard layouts differ
+< Die Tastaturlayouts unterscheiden sich
+
+> Each key types what the layout of the computer with the cursor says. To type what is printed on the keys, choose the same layout on both computers.
+< Jede Taste tippt, was das Layout des Computers mit dem Mauszeiger sagt. Damit getippt wird, was auf den Tasten steht, wähle auf beiden Computern dasselbe Layout.

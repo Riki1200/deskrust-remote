@@ -53,6 +53,38 @@ pub fn mac_keycode(origin: KeyOrigin, button: KeyButton) -> Option<u16> {
     }
 }
 
+/// The evdev code (Linux `KEY_*`) of a server's physical key.
+#[must_use]
+pub fn evdev_code(origin: KeyOrigin, button: KeyButton) -> Option<u16> {
+    match origin {
+        KeyOrigin::Linux => button.checked_sub(8).filter(|&e| e > 0 && e < 256),
+        KeyOrigin::Windows => evdev_from_scan(button),
+        KeyOrigin::Mac => evdev_from_mac(button.checked_sub(1)?),
+    }
+}
+
+/// The set 1 scan code (with [`EXTENDED`] for `E0` keys) of a server's
+/// physical key, as a Windows client presses it.
+#[must_use]
+pub fn windows_scan(origin: KeyOrigin, button: KeyButton) -> Option<u16> {
+    match origin {
+        KeyOrigin::Windows => Some(button).filter(|&b| b & 0xff != 0),
+        _ => scan_from_evdev(evdev_code(origin, button)?),
+    }
+}
+
+/// macOS virtual key code to evdev code: the table read backwards.
+fn evdev_from_mac(code: u16) -> Option<u16> {
+    (1..256).find(|&e| mac_from_evdev(e) == Some(code))
+}
+
+/// Evdev code to set 1 scan code: the table read backwards.
+fn scan_from_evdev(evdev: u16) -> Option<u16> {
+    (1..0x80)
+        .flat_map(|c| [c, c | EXTENDED])
+        .find(|&b| evdev_from_scan(b) == Some(evdev))
+}
+
 /// Set 1 scan code to evdev code. The plain codes up to 0x58 are the same
 /// numbers; the `E0` ones are listed.
 fn evdev_from_scan(button: KeyButton) -> Option<u16> {
@@ -227,6 +259,24 @@ mod tests {
     /// X keycode of an evdev code.
     fn x(evdev: u16) -> KeyButton {
         evdev + 8
+    }
+
+    #[test]
+    fn every_origin_gives_evdev_and_windows_codes() {
+        let (l, w, m) = (KeyOrigin::Linux, KeyOrigin::Windows, KeyOrigin::Mac);
+        // Q: evdev 16, scan 0x10, Mac 0x0C.
+        assert_eq!(evdev_code(l, x(16)), Some(16));
+        assert_eq!(evdev_code(w, 0x10), Some(16));
+        assert_eq!(evdev_code(m, 0x0C + 1), Some(16));
+        assert_eq!(windows_scan(l, x(16)), Some(0x10));
+        assert_eq!(windows_scan(m, 0x0C + 1), Some(0x10));
+        assert_eq!(windows_scan(w, 0x10), Some(0x10));
+        // Right Alt (AltGr): evdev 100, scan E0 38.
+        assert_eq!(windows_scan(l, x(100)), Some(0x38 | EXTENDED));
+        // The ISO key next to left Shift: evdev 86, scan 0x56.
+        assert_eq!(windows_scan(l, x(86)), Some(0x56));
+        assert_eq!(evdev_code(l, 3), None);
+        assert_eq!(windows_scan(w, 0), None);
     }
 
     #[test]

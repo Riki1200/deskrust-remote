@@ -282,6 +282,8 @@ struct Reader {
 #[derive(Debug, Default)]
 struct State {
     keyboard: Keyboard,
+    /// Press the server's physical keys and let this layout type.
+    physical: Option<crate::phys_keys::KeyOrigin>,
     num_lock_bit: u16,
     /// Keysyms and modifier keycodes the index was built from.
     raw_keymap: Option<(Vec<u32>, Vec<u8>)>,
@@ -722,9 +724,20 @@ impl ClientScreen for X11Screen {
     }
 
     fn key_down(&mut self, key: KeyId, _mask: ModifierMask, button: KeyButton, _language: &str) {
+        let physical = self.inner.lock().physical;
+        if let Some(e) = physical.and_then(|o| crate::phys_keys::evdev_code(o, button)) {
+            // X keycodes are evdev codes + 8.
+            self.with_keyboard(|k, sink| k.press_code(sink, button, u32::from(e) + 8));
+            return;
+        }
         if !self.with_keyboard(|k, sink| k.key_down(sink, key, button)) {
             log::debug!("no key for id {key:#06x} in this layout");
         }
+    }
+
+    fn physical_keys(&mut self, origin: Option<crate::phys_keys::KeyOrigin>) {
+        crate::log_physical(origin);
+        self.inner.lock().physical = origin;
     }
 
     fn key_repeat(&mut self, _: KeyId, _: ModifierMask, _: u16, _: KeyButton, _: &str) {

@@ -207,6 +207,18 @@ impl Keyboard {
         }
     }
 
+    /// Press `code` for `button` as it is: the server's physical key, left
+    /// to this computer's layout. Released like any other key.
+    pub fn press_code(&mut self, sink: &mut impl KeySink, button: KeyButton, code: u32) {
+        if let Some(&held) = self.pressed.get(&button) {
+            sink.key(held, true);
+            return;
+        }
+        sink.key(code, true);
+        self.pressed.insert(button, code);
+        *self.down.entry(code).or_insert(0) += 1;
+    }
+
     /// Release what was pressed for `button` (or, failing that, for `id`).
     pub fn key_up(&mut self, sink: &mut impl KeySink, id: KeyId, button: KeyButton) {
         let code = match self.pressed.remove(&button) {

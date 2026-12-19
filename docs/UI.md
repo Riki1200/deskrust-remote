@@ -71,23 +71,34 @@ saving; an external layout file can be used instead of the grid.
 What is happening right now, from the statistics the core sends every half
 second (and at least every two seconds while nothing changes):
 
-- **Tiles**: computers connected, the screen the cursor is on and its
-  position, the latency (round trip of the keep-alive, measured on the
+- **Tiles**: computers connected, the screen the cursor is on, its
+  position and, on a computer with several monitors, which one, the
+  latency (round trip of the keep-alive, measured on the
   server), and data sent and received with the current rate and a
-  sparkline. Five in a row when wide, three or two when narrow.
+  sparkline. Five in a row when wide, three or two when narrow; a shorter
+  last row fills the width.
 - **A card per connected computer**, drawn:
   - **The two computers.** A laptop when the computer has a battery, a
     monitor otherwise; each screen has the shape of the real one and its
     system's colour and name. The computer the cursor is on glows and a
-    pulsing dot shows where the cursor is.
+    pulsing dot shows where the cursor is. A computer with several
+    monitors is one computer showing every monitor where it really sits,
+    numbered, the main one with a menu bar and the one with the cursor
+    outlined; it is drawn wider so the monitors are not tiny.
   - **The link** between them, with an icon for how they are connected:
     Wi-Fi, cable, Bluetooth (dotted), USB, VPN or the same computer. Dots
     move along it each way while there is traffic. The latency is above
     it, the lock and TLS version below.
   - **Facts** under each computer: system and version, desktop, screen
-    size and monitors, battery (and whether it is charging), the network
-    interface and the app version. Two columns when wide, stacked when
-    narrow.
+    size and monitors (one line per monitor with its size, the main one
+    and the one with the cursor), battery (and whether it is charging),
+    the network interface, the keyboard layout (and on a client how it
+    types the server's keys) and the app version. Two columns when wide,
+    stacked when narrow.
+  - **Layouts differ**: when the client types with its own layout and the
+    two layouts are not the same, an amber note names both and explains
+    that each key types what the layout of the computer with the cursor
+    says.
   - **Traffic**: two rings (sent and received) split into mouse, keys,
     clipboard and other; hovering shows the numbers. A graph with the last
     minute below them.
@@ -115,14 +126,20 @@ protocol, TLS, ask before trusting, new certificate), **Server** and
 computers**, where each signature is shown by its short code and can be
 forgotten. Saving restarts the core if it is running.
 
-On a Mac, the **Client** card ends with **Keyboard of this Mac**, settings
-that belong to the Mac and not to the server:
+The **Client** card ends with **Keyboard of this computer**, settings that
+belong to each computer and not to the server:
 
-- **Type with this Mac's keyboard layout** (on by default): each key of
-  the server's keyboard types what the same key types on this Mac, with
-  the Mac's input source, dead keys and Option characters. It needs
-  DeskRust Remote on the server, which says which system it runs; with
-  Deskflow the server's characters are typed as before.
+- **Type with this computer's keyboard layout** (on by default): each key
+  of the server's keyboard types what the same key types here, with this
+  computer's layout, dead keys and AltGr/Option characters (macOS,
+  Windows, X11 and Wayland). It needs DeskRust Remote on the server, which
+  says which system it runs; with Deskflow the server's characters are
+  typed as before.
+- **Use the server's keyboard layout**: Deskflow's layout switching, only
+  available while the option above is off.
+
+On a Mac it also has:
+
 - **Ctrl works as Command** (on by default): with a PC keyboard, Ctrl+C,
   Ctrl+V and the other shortcuts work as ⌘C, ⌘V, and the Windows key as
   Control. While it is on, the server's modifier remapping for this

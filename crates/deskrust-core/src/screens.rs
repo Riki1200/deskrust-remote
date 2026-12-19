@@ -47,6 +47,24 @@ pub(crate) fn detect() -> Session {
 /// # Errors
 /// A message for the log.
 #[allow(clippy::unused_async)] // async only with the Wayland backend
+/// `DESKRUST_DRY_RUN_MONITORS=1512x982,1920x1080`: the dry-run client
+/// pretends to have these monitors side by side (for screenshots of a
+/// multi-monitor computer).
+fn dry_run_monitors() -> Vec<(i32, i32)> {
+    parse_sizes(&std::env::var("DESKRUST_DRY_RUN_MONITORS").unwrap_or_default())
+}
+
+fn parse_sizes(text: &str) -> Vec<(i32, i32)> {
+    text.split(',')
+        .filter_map(|one| {
+            let (w, h) = one.trim().split_once('x')?;
+            let (w, h) = (w.parse::<i32>().ok()?, h.parse::<i32>().ok()?);
+            ((1..=16384).contains(&w) && (1..=16384).contains(&h)).then_some((w, h))
+        })
+        .take(deskrust_protocol::about::MAX_MONITORS)
+        .collect()
+}
+
 pub(crate) async fn open_client_screen(
     settings: &Settings,
     events: ScreenEvents,
@@ -57,7 +75,13 @@ pub(crate) async fn open_client_screen(
     if dry_run {
         log::info!("dry run: input is printed, not injected");
         drop(events);
-        return Ok(Box::new(RecordingScreen::new(1920, 1080).printing()));
+        let screen = RecordingScreen::new(1920, 1080).printing();
+        let sizes = dry_run_monitors();
+        return Ok(Box::new(if sizes.is_empty() {
+            screen
+        } else {
+            screen.with_monitors(&sizes)
+        }));
     }
     match detect() {
         #[cfg(all(unix, not(target_os = "macos")))]
@@ -203,5 +227,17 @@ pub(crate) async fn open_server_screen(
         Session::Unknown => {
             Err("no graphical session found (neither WAYLAND_DISPLAY nor DISPLAY is set)".into())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn monitor_sizes_are_read_and_junk_skipped() {
+        assert_eq!(
+            super::parse_sizes("1512x982, 1920x1080,0x5,axb,99999x1"),
+            vec![(1512, 982), (1920, 1080)]
+        );
+        assert!(super::parse_sizes("").is_empty());
     }
 }

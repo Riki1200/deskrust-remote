@@ -260,15 +260,29 @@ Test in a text editor on C, with the keyboard layout you normally use.
 - [ ] **K9** Pressing a key while crossing the edge does not leave it stuck
       on either computer.
 - [ ] **K10** The Super / Windows / ⌘ key.
-- [ ] **K11** (Mac as C, with Fedora or Windows as S) Give S and the Mac
-      **different** layouts. With **Type with this Mac's keyboard layout**
-      on (Settings → Keyboard of this Mac; the Log says "typing with this
-      Mac's keyboard layout"), each key types what it types on the Mac's
-      own keyboard. Turned off, the Mac types S's characters.
+- [ ] **K11** (any C, with a DeskRust S) Give S and C **different**
+      layouts. With **Type with this computer's keyboard layout** on
+      (Settings → Keyboard of this computer, on C; the Log says "keyboard:
+      typing with this computer's keyboard layout"), each key types what
+      it types on C's own keyboard. Turned off, C types S's characters.
+      Activity shows each computer's layout, and an amber note when they
+      differ.
 - [ ] **K12** (Mac as C) With **Ctrl works as Command** on, Ctrl+C / Ctrl+V
       copy and paste on the Mac and the Windows key works as Control;
       turned off, Ctrl is Control and the Windows key is ⌘. Nothing on S's
       Screens page changes this.
+- [ ] **K13** (Mac as C) Hold Ctrl (or ⌘) on S's keyboard, press C, let both
+      go, then type on the **Mac's own keyboard**: no Command or Shift
+      stays pressed (letters type letters, not shortcuts).
+
+### M — Monitors
+
+- [ ] **M1** (C with two monitors) Activity on S draws C as one computer
+      with both monitors where they really sit, numbered; the facts list
+      each monitor's size and which is the main one.
+- [ ] **M2** Move the cursor from one of C's monitors to the other: the
+      lit monitor, the "cursor on" tile and the live map say which monitor
+      it is on (for example "monitor 2/2").
 
 ### P — Clipboard
 
@@ -513,7 +527,7 @@ second, and a server keeps listening on every network without a restart.
 For each failure, write down:
 
 ```text
-Version:        0.1.14
+Version:        0.1.15
 Server:         Fedora 45, Wayland  (OS, version, Wayland/X11)
 Client:         Windows 11 x64
 Check:          K2

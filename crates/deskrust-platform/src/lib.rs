@@ -136,6 +136,12 @@ pub trait ClientScreen: Send {
     /// typing the characters the server sends. Backends that cannot do it
     /// ignore this.
     fn physical_keys(&mut self, _origin: Option<phys_keys::KeyOrigin>) {}
+
+    /// Where each monitor is, in the coordinates of [`shape`](Self::shape),
+    /// when the backend knows better than the system query (dry runs).
+    fn monitors(&self) -> Vec<deskrust_protocol::about::Monitor> {
+        Vec::new()
+    }
 }
 
 /// Edges of the primary screen that lead to another screen (C++
@@ -233,6 +239,25 @@ pub trait ServerScreen: Send {
     fn languages(&self) -> Vec<String> {
         Vec::new()
     }
+    /// Where each monitor is, in the coordinates of [`shape`](Self::shape);
+    /// empty when only the whole desktop is known.
+    fn monitors(&self) -> Vec<deskrust_protocol::about::Monitor> {
+        Vec::new()
+    }
+    /// The keyboard layout's name, when the screen knows it better than
+    /// the system query (Wayland: from the compositor's keymap).
+    fn keyboard_layout(&self) -> String {
+        String::new()
+    }
+}
+
+/// Log a change of how keys are typed, for the backends' `physical_keys`.
+#[allow(dead_code)]
+pub(crate) fn log_physical(origin: Option<phys_keys::KeyOrigin>) {
+    match origin {
+        Some(o) => log::info!("typing with this computer's keyboard layout ({o:?} keys)"),
+        None => log::info!("typing the characters the server sends"),
+    }
 }
 
 impl<T: ServerScreen + ?Sized> ServerScreen for Box<T> {
@@ -277,5 +302,11 @@ impl<T: ServerScreen + ?Sized> ServerScreen for Box<T> {
     }
     fn languages(&self) -> Vec<String> {
         (**self).languages()
+    }
+    fn monitors(&self) -> Vec<deskrust_protocol::about::Monitor> {
+        (**self).monitors()
+    }
+    fn keyboard_layout(&self) -> String {
+        (**self).keyboard_layout()
     }
 }

@@ -763,14 +763,14 @@
 > plugged in
 < branché
 
-> KEYBOARD OF THIS MAC
-< CLAVIER DE CE MAC
+> KEYBOARD OF THIS COMPUTER
+< CLAVIER DE CET ORDINATEUR
 
-> Type with this Mac's keyboard layout
-< Taper avec la disposition de clavier de ce Mac
+> Type with this computer's keyboard layout
+< Taper avec la disposition de clavier de cet ordinateur
 
-> Each key types what it types on this Mac, as if the keyboard were plugged in here. Needs DeskRust Remote on the server; with Deskflow, the server's characters are typed.
-< Chaque touche tape ce qu'elle tape sur ce Mac, comme si le clavier y était branché. Nécessite DeskRust Remote sur le serveur ; avec Deskflow, ce sont les caractères du serveur qui sont tapés.
+> Each key types what it types on this computer, as if the keyboard were plugged in here. Needs DeskRust Remote on the server; with Deskflow, the server's characters are typed.
+< Chaque touche tape ce qu'elle tape sur cet ordinateur, comme si le clavier y était branché. Nécessite DeskRust Remote sur le serveur ; avec Deskflow, ce sont les caractères du serveur qui sont tapés.
 
 > Ctrl works as Command
 < Ctrl fonctionne comme Commande
@@ -780,3 +780,33 @@
 
 > A Mac with DeskRust Remote sets Ctrl and Command itself: Settings → Keyboard of this Mac, on the Mac.
 < Un Mac avec DeskRust Remote règle lui-même Ctrl et Commande : Réglages → Clavier de ce Mac, sur le Mac.
+
+> Monitor
+< Écran
+
+> main
+< principal
+
+> cursor here
+< le curseur est ici
+
+> monitor
+< écran
+
+> of
+< sur
+
+> Keyboard
+< Clavier
+
+> Types the server's keys with its own layout
+< Tape les touches du serveur avec sa propre disposition
+
+> Types the characters the server sends
+< Tape les caractères que le serveur envoie
+
+> The keyboard layouts differ
+< Les dispositions de clavier diffèrent
+
+> Each key types what the layout of the computer with the cursor says. To type what is printed on the keys, choose the same layout on both computers.
+< Chaque touche tape ce que dit la disposition de l'ordinateur où se trouve le curseur. Pour taper ce qui est imprimé sur les touches, choisissez la même disposition sur les deux ordinateurs.

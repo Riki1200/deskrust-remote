@@ -271,6 +271,43 @@ const ABOUT_EVERY: Duration = Duration::from_secs(60);
 
 /// This computer's about, read now and every [`ABOUT_EVERY`], off the
 /// async threads. Ends when the receiver is gone.
+/// How this computer types the server's keys, for its about.
+fn typing_mode(keyboard: KeyboardSettings) -> String {
+    use deskrust_protocol::about::{System, TYPING_CHARS, TYPING_CMD, TYPING_OWN};
+    let mut mode = if keyboard.own_layout {
+        TYPING_OWN
+    } else {
+        TYPING_CHARS
+    }
+    .to_owned();
+    if System::this() == System::MacOs && keyboard.ctrl_as_command {
+        mode.push_str(TYPING_CMD);
+    }
+    mode
+}
+
+/// Say how this computer types the server's keys, once per server.
+fn log_keyboard(keyboard: KeyboardSettings, server: deskrust_protocol::about::System) {
+    use deskrust_protocol::about::System;
+    let layout = if keyboard.own_layout {
+        "this computer's keyboard layout"
+    } else {
+        "the characters the server sends"
+    };
+    if System::this() == System::MacOs {
+        let ctrl = if server == System::MacOs {
+            "the server is a Mac too, Command stays Command"
+        } else if keyboard.ctrl_as_command {
+            "Ctrl works as Command"
+        } else {
+            "Ctrl stays Ctrl"
+        };
+        log::info!("keyboard: typing with {layout}; {ctrl}");
+    } else {
+        log::info!("keyboard: typing with {layout}");
+    }
+}
+
 fn about_feed() -> tokio::sync::watch::Receiver<About> {
     let (tx, rx) = tokio::sync::watch::channel(About::default());
     tokio::spawn(async move {
@@ -656,6 +693,7 @@ impl<'n> Session<'n> {
                                 about.system,
                             ));
                         }
+                        log_keyboard(self.keyboard, about.system);
                     }
                     self.server_about = Some(about);
                 }
@@ -874,6 +912,8 @@ impl<'n> Session<'n> {
         if let Some(a) = &mut about {
             a.width = shape.width;
             a.height = shape.height;
+            a.use_monitors(screen.monitors());
+            a.typing = typing_mode(self.keyboard);
         }
         let stats = deskrust_ipc::Stats {
             role: deskrust_ipc::Role::Client,
@@ -920,6 +960,8 @@ impl<'n> Session<'n> {
         };
         let mut about = feed.borrow().clone();
         let shape = screen.shape();
+        about.use_monitors(screen.monitors());
+        about.typing = typing_mode(self.keyboard);
         about.width = shape.width;
         about.height = shape.height;
         about.link = m.link;

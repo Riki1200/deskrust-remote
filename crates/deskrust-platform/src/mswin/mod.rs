@@ -290,6 +290,8 @@ pub struct WindowsScreen {
     keyboard: Keyboard,
     /// Keys typed as Unicode (not in the layout), by button.
     unicode: HashMap<KeyButton, Vec<u16>>,
+    /// Press the server's physical keys and let this layout type.
+    physical: Option<crate::phys_keys::KeyOrigin>,
     // Server side.
     saver: Option<SaverWatch>,
 }
@@ -392,6 +394,7 @@ impl WindowsScreen {
             keyboard: Keyboard::new(keymap.index.clone()),
             keymap,
             unicode: HashMap::new(),
+            physical: None,
             saver: None,
             sas_keys: HashSet::new(),
         })
@@ -634,6 +637,21 @@ impl ClientScreen for WindowsScreen {
             );
         }
         self.refresh_layout();
+        // This computer's layout types the server's physical key. Keys
+        // with an E0 prefix (arrows, right Ctrl/Alt...) mean the same on
+        // every layout and keep the usual path.
+        if let Some(scan) = self
+            .physical
+            .and_then(|o| crate::phys_keys::windows_scan(o, button))
+            .filter(|s| s & EXTENDED == 0)
+        {
+            let vk = wk::Layout::scan_to_vk(&self.layout, u32::from(scan));
+            if vk != 0 {
+                self.keyboard
+                    .press_code(&mut send_keycode, button, wk::encode(vk, scan));
+                return;
+            }
+        }
         if self.keyboard.key_down(&mut send_keycode, key, button) {
             return;
         }
@@ -643,6 +661,11 @@ impl ClientScreen for WindowsScreen {
         } else {
             log::debug!("no key for id {key:#06x} in this layout");
         }
+    }
+
+    fn physical_keys(&mut self, origin: Option<crate::phys_keys::KeyOrigin>) {
+        crate::log_physical(origin);
+        self.physical = origin;
     }
 
     fn key_repeat(

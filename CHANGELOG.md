@@ -1,5 +1,35 @@
 # Changelog
 
+## v0.1.15 — 2026-12-19
+
+Faster reconnection, every monitor, and each computer's own keyboard.
+
+- **Reconnects almost at once**, over the network and Bluetooth. A lost
+  computer is noticed in about three seconds (a keep-alive every second),
+  retries come every half second for the first ten tries, a change of
+  network triggers a retry straight away, and a client waits only one
+  second for the network before trying Bluetooth in parallel. While on
+  Bluetooth it checks the network every two seconds.
+- **Every monitor of the other computer.** Two DeskRust Remotes tell each
+  other where each monitor sits (macOS, Windows, and Wayland servers).
+  Activity draws a computer with two monitors as one computer with both,
+  numbered, the one with the cursor lit; the facts list each monitor, and
+  the tiles and the live map say which monitor the cursor is on.
+- **Each computer keeps its own keyboard, on every system.** Typing the
+  server's physical keys with the client's own layout now works on
+  Windows and Linux clients too, not only on a Mac, and is set on each
+  computer (Settings → Keyboard of this computer).
+- **No Command or Shift left pressed on the Mac.** The Mac now works out
+  Ctrl, Command, Option and Shift from the keys held on the Mac itself,
+  so releasing a modifier always releases it; before, the release could
+  still carry the server's modifier and leave the Mac's own keyboard
+  acting as if Command or Shift were held.
+- **Keyboard layouts shown.** Each computer tells its layout, and a client
+  how it types; Activity shows both and warns when they differ, since
+  each key then types what the client's layout says.
+- Activity tiles fill the width on narrow windows, and long names get a
+  smaller size before they are cut.
+
 ## v0.1.14 — 2026-12-19
 
 The Mac keeps its own keyboard, and its permissions across updates.

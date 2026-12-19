@@ -55,6 +55,7 @@ pub struct RecordingScreen {
     clipboards: [Option<ClipboardData>; 2],
     print: bool,
     languages: Vec<String>,
+    monitors: Vec<deskrust_protocol::about::Monitor>,
 }
 
 impl RecordingScreen {
@@ -73,6 +74,7 @@ impl RecordingScreen {
             clipboards: [None, None],
             print: false,
             languages: Vec::new(),
+            monitors: Vec::new(),
         }
     }
 
@@ -87,6 +89,39 @@ impl RecordingScreen {
     #[must_use]
     pub fn printing(mut self) -> Self {
         self.print = true;
+        self
+    }
+
+    /// Monitors of these sizes side by side, the first the main one; the
+    /// screen becomes their union. For dry runs that show a multi-monitor
+    /// computer.
+    #[must_use]
+    pub fn with_monitors(mut self, sizes: &[(i32, i32)]) -> Self {
+        let mut x = 0;
+        self.monitors = sizes
+            .iter()
+            .filter(|(w, h)| *w > 0 && *h > 0)
+            .enumerate()
+            .map(|(i, &(width, height))| {
+                let m = deskrust_protocol::about::Monitor {
+                    x,
+                    y: 0,
+                    width,
+                    height,
+                    main: i == 0,
+                };
+                x += width;
+                m
+            })
+            .collect();
+        if !self.monitors.is_empty() {
+            self.shape = Rect {
+                x: 0,
+                y: 0,
+                width: x,
+                height: self.monitors.iter().map(|m| m.height).max().unwrap_or(0),
+            };
+        }
         self
     }
 
@@ -120,6 +155,9 @@ impl ClientScreen for RecordingScreen {
     }
     fn physical_keys(&mut self, origin: Option<crate::phys_keys::KeyOrigin>) {
         self.push(Recorded::PhysicalKeys(origin));
+    }
+    fn monitors(&self) -> Vec<deskrust_protocol::about::Monitor> {
+        self.monitors.clone()
     }
 
     fn shape(&self) -> Rect {

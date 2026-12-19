@@ -154,9 +154,21 @@ fn our_about<S: ServerScreen>(server: &Server<S>, meta: &PeerMeta, about: &About
     ours.width = shape.width;
     ours.height = shape.height;
     ours.name = me;
+    fill_monitors(server, &mut ours);
     Message::Unknown {
         code: deskrust_protocol::about::ABOUT,
         payload: ours.encode(),
+    }
+}
+
+/// What the screen knows when the system query did not (Wayland): the
+/// monitors and the keyboard layout.
+fn fill_monitors<S: ServerScreen>(server: &Server<S>, about: &mut About) {
+    if about.screens.is_empty() {
+        about.use_monitors(server.primary_monitors());
+    }
+    if about.keyboard.is_empty() {
+        about.keyboard = server.primary_keyboard_layout();
     }
 }
 
@@ -171,6 +183,7 @@ fn server_stats<S: ServerScreen>(
     about.width = own.width;
     about.height = own.height;
     about.name.clone_from(&me);
+    fill_monitors(server, &mut about);
     let (x, y) = server.cursor();
     let mut list: Vec<deskrust_ipc::PeerStats> = peers
         .iter()

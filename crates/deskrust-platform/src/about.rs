@@ -7,12 +7,17 @@
 //! `pmset`) and CoreGraphics; Windows asks its API. Everything here is
 //! slow enough (a few ms, more on macOS) to call off the async threads.
 
-use deskrust_protocol::about::{About, Battery, Link, System};
+use deskrust_protocol::about::{About, Battery, Link, Monitor, System};
 use std::net::IpAddr;
 
 /// This computer, without a link (that belongs to a connection).
 #[must_use]
 pub fn this_computer() -> About {
+    let screens = imp::screens();
+    let monitors = match u16::try_from(screens.len()) {
+        Ok(n) if n > 0 => n,
+        _ => imp::monitors(),
+    };
     About {
         name: String::new(),
         app: env!("CARGO_PKG_VERSION").to_owned(),
@@ -23,10 +28,28 @@ pub fn this_computer() -> About {
         link: Link::Unknown,
         interface: String::new(),
         battery: imp::battery(),
-        monitors: imp::monitors(),
+        monitors,
         width: 0,
         height: 0,
+        screens,
+        keyboard: imp::keyboard_layout(),
+        typing: String::new(),
     }
+}
+
+/// The layout's name in an XKB keymap as text (`name[Group1]="…";`), as
+/// the Wayland compositor hands it over.
+#[must_use]
+pub fn xkb_layout_name(keymap: &str) -> Option<String> {
+    keymap.lines().find_map(|line| {
+        let line = line.trim();
+        let rest = line
+            .strip_prefix("name[")
+            .filter(|r| r.to_ascii_lowercase().starts_with("group1]"))?;
+        let (_, value) = rest.split_once('=')?;
+        let name = value.trim().trim_end_matches(';').trim().trim_matches('"');
+        (!name.is_empty()).then(|| name.to_owned())
+    })
 }
 
 /// How this computer reaches the other end of a connection whose local
@@ -49,6 +72,13 @@ pub fn link_of(local: IpAddr) -> (Link, String) {
 mod parse {
     use super::{Battery, Link};
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+    /// `com.apple.keylayout.Spanish-ISO` as `Spanish ISO`.
+    pub(super) fn mac_layout(id: &str) -> Option<String> {
+        let id = id.trim();
+        let name = id.rsplit('.').next().unwrap_or(id).replace(['-', '_'], " ");
+        (!name.trim().is_empty()).then(|| name.trim().to_owned())
+    }
 
     /// `PRETTY_NAME` from an os-release file.
     pub(super) fn os_release(text: &str) -> Option<String> {
@@ -336,6 +366,17 @@ mod imp {
         })
     }
 
+    /// No positions without the display server; the Wayland server screen
+    /// gives its own.
+    pub(super) fn screens() -> Vec<super::Monitor> {
+        Vec::new()
+    }
+
+    /// The Wayland server screen reads it from the compositor's keymap.
+    pub(super) fn keyboard_layout() -> String {
+        String::new()
+    }
+
     pub(super) fn monitors() -> u16 {
         let Ok(dir) = fs::read_dir("/sys/class/drm") else {
             return 0;
@@ -398,6 +439,32 @@ mod imp {
         crate::macos::sys::display_count()
     }
 
+    pub(super) fn keyboard_layout() -> String {
+        run(
+            "/usr/bin/defaults",
+            &[
+                "read",
+                "com.apple.HIToolbox",
+                "AppleCurrentKeyboardLayoutInputSourceID",
+            ],
+        )
+        .and_then(|id| parse::mac_layout(&id))
+        .unwrap_or_default()
+    }
+
+    pub(super) fn screens() -> Vec<super::Monitor> {
+        crate::macos::sys::display_rects()
+            .into_iter()
+            .map(|(r, main)| super::Monitor {
+                x: r.x,
+                y: r.y,
+                width: r.width,
+                height: r.height,
+                main,
+            })
+            .collect()
+    }
+
     pub(super) fn link_of(ip: IpAddr) -> Option<(Link, String)> {
         let device = parse::ifconfig(&run("/sbin/ifconfig", &[])?, ip)?;
         let port = run("/usr/sbin/networksetup", &["-listallhardwareports"])
@@ -434,6 +501,23 @@ mod imp {
         sys::monitor_count()
     }
 
+    pub(super) fn keyboard_layout() -> String {
+        sys::keyboard_layout_name().unwrap_or_default()
+    }
+
+    pub(super) fn screens() -> Vec<super::Monitor> {
+        sys::monitor_rects()
+            .into_iter()
+            .map(|(r, main)| super::Monitor {
+                x: r.x,
+                y: r.y,
+                width: r.width,
+                height: r.height,
+                main,
+            })
+            .collect()
+    }
+
     pub(super) fn link_of(ip: IpAddr) -> Option<(Link, String)> {
         let a = sys::adapters()
             .into_iter()
@@ -459,6 +543,12 @@ mod imp {
     pub(super) fn monitors() -> u16 {
         0
     }
+    pub(super) fn screens() -> Vec<super::Monitor> {
+        Vec::new()
+    }
+    pub(super) fn keyboard_layout() -> String {
+        String::new()
+    }
     pub(super) fn link_of(_: IpAddr) -> Option<(Link, String)> {
         None
     }
@@ -468,6 +558,26 @@ mod imp {
 mod tests {
     use super::*;
     use std::net::{Ipv4Addr, Ipv6Addr};
+
+    #[test]
+    fn layout_names() {
+        let keymap = "xkb_symbols \"pc+latam+inet(evdev)\" {\n\tname[Group1]=\"Spanish (Latin American)\";\n\tkey <AE01> { [ 1, exclam ] };\n";
+        assert_eq!(
+            xkb_layout_name(keymap).as_deref(),
+            Some("Spanish (Latin American)")
+        );
+        assert_eq!(xkb_layout_name("name[group1]=\"\";"), None);
+        assert_eq!(xkb_layout_name("nothing"), None);
+        assert_eq!(
+            parse::mac_layout("com.apple.keylayout.Spanish-ISO\n").as_deref(),
+            Some("Spanish ISO")
+        );
+        assert_eq!(
+            parse::mac_layout("com.apple.keylayout.ABC").as_deref(),
+            Some("ABC")
+        );
+        assert_eq!(parse::mac_layout("  "), None);
+    }
 
     #[test]
     fn os_release_prefers_the_pretty_name() {

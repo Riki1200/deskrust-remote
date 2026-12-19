@@ -763,14 +763,14 @@
 > plugged in
 < enchufado
 
-> KEYBOARD OF THIS MAC
-< TECLADO DE ESTE MAC
+> KEYBOARD OF THIS COMPUTER
+< TECLADO DE ESTE EQUIPO
 
-> Type with this Mac's keyboard layout
-< Escribir con la distribución de teclado de este Mac
+> Type with this computer's keyboard layout
+< Escribir con la distribución de teclado de este equipo
 
-> Each key types what it types on this Mac, as if the keyboard were plugged in here. Needs DeskRust Remote on the server; with Deskflow, the server's characters are typed.
-< Cada tecla escribe lo que escribe en este Mac, como si el teclado estuviera conectado aquí. Necesita DeskRust Remote en el servidor; con Deskflow se escriben los caracteres del servidor.
+> Each key types what it types on this computer, as if the keyboard were plugged in here. Needs DeskRust Remote on the server; with Deskflow, the server's characters are typed.
+< Cada tecla escribe lo que escribe en este equipo, como si el teclado estuviera conectado aquí. Requiere DeskRust Remote en el servidor; con Deskflow se escriben los caracteres del servidor.
 
 > Ctrl works as Command
 < Ctrl funciona como Comando
@@ -780,3 +780,33 @@
 
 > A Mac with DeskRust Remote sets Ctrl and Command itself: Settings → Keyboard of this Mac, on the Mac.
 < Un Mac con DeskRust Remote decide Ctrl y Comando por sí mismo: Ajustes → Teclado de este Mac, en el Mac.
+
+> Monitor
+< Monitor
+
+> main
+< principal
+
+> cursor here
+< el cursor está aquí
+
+> monitor
+< monitor
+
+> of
+< de
+
+> Keyboard
+< Teclado
+
+> Types the server's keys with its own layout
+< Escribe las teclas del servidor con su propia distribución
+
+> Types the characters the server sends
+< Escribe los caracteres que envía el servidor
+
+> The keyboard layouts differ
+< Las distribuciones de teclado son distintas
+
+> Each key types what the layout of the computer with the cursor says. To type what is printed on the keys, choose the same layout on both computers.
+< Cada tecla escribe lo que dice la distribución del equipo donde está el cursor. Para escribir lo que está impreso en las teclas, elige la misma distribución en los dos equipos.

@@ -342,12 +342,7 @@ impl SettingsPage {
                     &mut f.dynamic_retry,
                     tr("Slow down reconnection attempts after 5 minutes"),
                 );
-                ui.checkbox(&mut f.language_sync, tr("Use the server's keyboard layout"));
-                // Only a Mac client types with its own layout and has
-                // Command; elsewhere these would do nothing.
-                if cfg!(target_os = "macos") {
-                    mac_keyboard(ui, f);
-                }
+                keyboard_section(ui, f);
             });
         };
         if theme::is_narrow(ui) {
@@ -426,24 +421,32 @@ impl SettingsPage {
 }
 
 /// This Mac's own keyboard choices, set here and not on the server.
-fn mac_keyboard(ui: &mut egui::Ui, f: &mut Form) {
+/// How this computer types the server's keys: set here, on each computer.
+fn keyboard_section(ui: &mut egui::Ui, f: &mut Form) {
     let p = theme::pal(ui);
     ui.add_space(10.0);
     ui.label(
-        egui::RichText::new(tr("KEYBOARD OF THIS MAC"))
+        egui::RichText::new(tr("KEYBOARD OF THIS COMPUTER"))
             .size(11.5)
             .color(p.dim),
     );
     ui.checkbox(
         &mut f.own_layout,
-        tr("Type with this Mac's keyboard layout"),
+        tr("Type with this computer's keyboard layout"),
     );
     hint(
         ui,
         tr(
-            "Each key types what it types on this Mac, as if the keyboard were plugged in here. Needs DeskRust Remote on the server; with Deskflow, the server's characters are typed.",
+            "Each key types what it types on this computer, as if the keyboard were plugged in here. Needs DeskRust Remote on the server; with Deskflow, the server's characters are typed.",
         ),
     );
+    ui.add_enabled_ui(!f.own_layout, |ui| {
+        ui.checkbox(&mut f.language_sync, tr("Use the server's keyboard layout"));
+    });
+    // Only a Mac has Command.
+    if !cfg!(target_os = "macos") {
+        return;
+    }
     ui.checkbox(&mut f.ctrl_as_command, tr("Ctrl works as Command"));
     hint(
         ui,

@@ -300,6 +300,18 @@ pub fn flag_of_modifier_key(code: u16) -> Option<u64> {
     })
 }
 
+/// The modifier flags of the keys held down on this Mac, as a keyboard
+/// plugged in here would set them. Caps Lock is a toggle, not a held key,
+/// so it is left to the caller.
+#[must_use]
+pub fn flags_of_held(codes: impl IntoIterator<Item = u16>) -> u64 {
+    codes
+        .into_iter()
+        .filter(|&c| c != vk::CAPS_LOCK)
+        .filter_map(flag_of_modifier_key)
+        .fold(0, |f, bit| f | bit)
+}
+
 /// Protocol wheel units (120 per notch) to whole lines, keeping the rest
 /// for the next event so slow trackpad scrolls are not lost.
 pub fn wheel_lines(delta: i32, rest: &mut i32) -> i32 {
@@ -318,6 +330,18 @@ pub fn button_for_keycode(code: u16) -> u16 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn held_keys_give_the_flags_and_releasing_clears_them() {
+        assert_eq!(super::flags_of_held([]), 0);
+        assert_eq!(
+            super::flags_of_held([vk::COMMAND, 8, vk::RIGHT_SHIFT]),
+            flags::COMMAND | flags::SHIFT
+        );
+        // Command let go, "c" still down: no Command left behind.
+        assert_eq!(super::flags_of_held([8]), 0);
+        assert_eq!(super::flags_of_held([vk::CAPS_LOCK]), 0);
+    }
+
     use super::*;
 
     #[test]
