@@ -1,8 +1,8 @@
 # Changelog
 
-## v0.1.3 — 2026-12-18
+## v0.1.4 — 2026-12-19
 
-Follows a change of network, and Bluetooth when the network fails.
+Bluetooth when the network fails.
 
 - Bluetooth as a fallback. The network (Wi-Fi or cable) stays the first
   choice; when it does not reach the server, a client can connect over
@@ -12,6 +12,10 @@ Follows a change of network, and Bluetooth when the network fails.
   and messages run over Bluetooth. Linux (BlueZ, over D-Bus) and Windows
   are client and server; a Mac is a client for now. Off unless turned on,
   on the home page. Not yet tested on real computers.
+
+## v0.1.3 — 2026-12-18
+
+Follows a change of network.
 
 - Follows network changes at once. A client whose network changes (another
   Wi-Fi, a hotspot, a cable plugged in) reconnects within about a second
