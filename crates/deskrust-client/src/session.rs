@@ -863,6 +863,7 @@ impl<'n> Session<'n> {
         about.height = shape.height;
         about.link = m.link;
         about.interface = m.interface.clone();
+        about.name = m.name.clone();
         let msg = Message::Unknown {
             code: deskrust_protocol::about::ABOUT,
             payload: about.encode(),

@@ -14,6 +14,7 @@ use std::net::IpAddr;
 #[must_use]
 pub fn this_computer() -> About {
     About {
+        name: String::new(),
         app: env!("CARGO_PKG_VERSION").to_owned(),
         system: System::this(),
         os: imp::os_name(),

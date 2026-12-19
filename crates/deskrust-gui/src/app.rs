@@ -42,6 +42,8 @@ pub(crate) struct Options {
     pub(crate) page: StartPage,
     pub(crate) screenshot: Option<PathBuf>,
     pub(crate) screenshot_delay: f32,
+    /// Scroll the page this far before the screenshot.
+    pub(crate) screenshot_scroll: f32,
 }
 
 impl Default for Options {
@@ -51,6 +53,7 @@ impl Default for Options {
             page: StartPage::Main,
             screenshot: None,
             screenshot_delay: 3.0,
+            screenshot_scroll: 0.0,
         }
     }
 }
@@ -58,6 +61,7 @@ impl Default for Options {
 #[derive(Debug)]
 struct Screenshot {
     path: PathBuf,
+    scroll: f32,
     at: std::time::Instant,
     requested: bool,
 }
@@ -282,6 +286,7 @@ impl App {
             last_tray_state: None,
             screenshot: opts.screenshot.map(|path| Screenshot {
                 path,
+                scroll: opts.screenshot_scroll,
                 at: std::time::Instant::now()
                     + std::time::Duration::from_secs_f32(opts.screenshot_delay),
                 requested: false,
@@ -923,6 +928,10 @@ impl App {
                 }
                 if self.status.clients.is_empty() {
                     ui.label(egui::RichText::new(tr("No computers connected yet")).color(p.dim));
+                } else if self.activity.has_peers() {
+                    if self.activity.peer_rows(ui) {
+                        self.page = Page::Activity;
+                    }
                 } else {
                     ui.horizontal_wrapped(|ui| {
                         for name in &self.status.clients {
@@ -946,6 +955,12 @@ impl App {
                             .desired_width(f32::INFINITY),
                     );
                 });
+                if self.activity.has_peers() {
+                    ui.add_space(4.0);
+                    if self.activity.peer_rows(ui) {
+                        self.page = Page::Activity;
+                    }
+                }
                 self.bluetooth.client_ui(ui, running);
             }),
         }
@@ -1485,102 +1500,104 @@ impl eframe::App for App {
                     .inner_margin(egui::Margin::symmetric(margin, 20)),
             )
             .show(ctx, |ui| {
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        ui.set_max_width(ui.available_width().min(860.0));
-                        let page = std::mem::replace(&mut self.page, Page::Main);
-                        let title = match &page {
-                            Page::Main => tr("Home"),
-                            Page::Activity => tr("Activity"),
-                            Page::Layout(_) => tr("Screens"),
-                            Page::Settings(_) => tr("Settings"),
-                            Page::Log => tr("Log"),
-                        };
-                        ui.heading(title);
-                        ui.add_space(6.0);
-                        if !matches!(page, Page::Main) {
-                            self.banners(ui);
+                let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]);
+                if let Some(s) = self.screenshot.as_ref().filter(|s| s.scroll > 0.0) {
+                    area = area.vertical_scroll_offset(s.scroll);
+                }
+                area.show(ui, |ui| {
+                    ui.set_max_width(ui.available_width().min(860.0));
+                    let page = std::mem::replace(&mut self.page, Page::Main);
+                    let title = match &page {
+                        Page::Main => tr("Home"),
+                        Page::Activity => tr("Activity"),
+                        Page::Layout(_) => tr("Screens"),
+                        Page::Settings(_) => tr("Settings"),
+                        Page::Log => tr("Log"),
+                    };
+                    ui.heading(title);
+                    ui.add_space(6.0);
+                    if !matches!(page, Page::Main) {
+                        self.banners(ui);
+                    }
+                    self.page = match page {
+                        Page::Main => {
+                            self.main_page(ui);
+                            // main_page may have opened another page
+                            std::mem::replace(&mut self.page, Page::Main)
                         }
-                        self.page = match page {
-                            Page::Main => {
-                                self.main_page(ui);
-                                // main_page may have opened another page
-                                std::mem::replace(&mut self.page, Page::Main)
-                            }
-                            Page::Log => {
-                                self.log_view.ui(ui, &mut self.log);
-                                Page::Log
-                            }
-                            Page::Activity => {
-                                let layout = (self.mode == Mode::Server).then(|| {
-                                    deskrust_config::Layout::load(
-                                        &self.settings,
-                                        &self.settings.computer_name(),
-                                    )
-                                });
-                                self.activity
-                                    .ui(ui, self.core.is_running(), layout.as_ref());
-                                Page::Activity
-                            }
-                            Page::Layout(mut editor) => {
-                                let connected = self.status.clients.clone();
-                                match editor.ui(ui, &connected) {
-                                    layout_editor::Outcome::Open => Page::Layout(editor),
-                                    layout_editor::Outcome::Cancel => Page::Main,
-                                    layout_editor::Outcome::Save(changes) => {
-                                        match self.save_layout(&changes) {
-                                            Ok(()) => {
-                                                if self.core.is_running() {
-                                                    self.restart();
-                                                }
-                                                Page::Main
+                        Page::Log => {
+                            self.log_view.ui(ui, &mut self.log);
+                            Page::Log
+                        }
+                        Page::Activity => {
+                            let layout = (self.mode == Mode::Server).then(|| {
+                                deskrust_config::Layout::load(
+                                    &self.settings,
+                                    &self.settings.computer_name(),
+                                )
+                            });
+                            self.activity
+                                .ui(ui, self.core.is_running(), layout.as_ref());
+                            Page::Activity
+                        }
+                        Page::Layout(mut editor) => {
+                            let connected = self.status.clients.clone();
+                            match editor.ui(ui, &connected) {
+                                layout_editor::Outcome::Open => Page::Layout(editor),
+                                layout_editor::Outcome::Cancel => Page::Main,
+                                layout_editor::Outcome::Save(changes) => {
+                                    match self.save_layout(&changes) {
+                                        Ok(()) => {
+                                            if self.core.is_running() {
+                                                self.restart();
                                             }
-                                            Err(e) => {
-                                                self.error = Some(e);
-                                                Page::Layout(editor)
-                                            }
+                                            Page::Main
+                                        }
+                                        Err(e) => {
+                                            self.error = Some(e);
+                                            Page::Layout(editor)
                                         }
                                     }
                                 }
                             }
-                            Page::Settings(mut page) => {
-                                let settings = self.settings.clone();
-                                match page.ui(ui, &settings) {
-                                    settings_page::Outcome::Open => Page::Settings(page),
-                                    settings_page::Outcome::Cancel => Page::Main,
-                                    settings_page::Outcome::Regenerate => {
-                                        match trust::regenerate(&self.settings) {
-                                            Ok(fp) => self.own_fingerprint = Ok(fp),
-                                            Err(e) => self.error = Some(e),
-                                        }
-                                        if self.core.is_running() {
-                                            self.restart();
-                                        }
-                                        Page::Settings(page)
+                        }
+                        Page::Settings(mut page) => {
+                            let settings = self.settings.clone();
+                            match page.ui(ui, &settings) {
+                                settings_page::Outcome::Open => Page::Settings(page),
+                                settings_page::Outcome::Cancel => Page::Main,
+                                settings_page::Outcome::Regenerate => {
+                                    match trust::regenerate(&self.settings) {
+                                        Ok(fp) => self.own_fingerprint = Ok(fp),
+                                        Err(e) => self.error = Some(e),
                                     }
-                                    settings_page::Outcome::Save(form) => {
-                                        match self.save_settings(&form) {
-                                            Ok(()) => {
-                                                if self.settings.security().tls_enabled {
-                                                    self.own_fingerprint =
-                                                        trust::own_fingerprint(&self.settings);
-                                                }
-                                                if self.core.is_running() {
-                                                    self.restart();
-                                                }
-                                                Page::Main
+                                    if self.core.is_running() {
+                                        self.restart();
+                                    }
+                                    Page::Settings(page)
+                                }
+                                settings_page::Outcome::Save(form) => {
+                                    match self.save_settings(&form) {
+                                        Ok(()) => {
+                                            if self.settings.security().tls_enabled {
+                                                self.own_fingerprint =
+                                                    trust::own_fingerprint(&self.settings);
                                             }
-                                            Err(e) => {
-                                                self.error = Some(e);
-                                                Page::Settings(page)
+                                            if self.core.is_running() {
+                                                self.restart();
                                             }
+                                            Page::Main
+                                        }
+                                        Err(e) => {
+                                            self.error = Some(e);
+                                            Page::Settings(page)
                                         }
                                     }
                                 }
                             }
-                        };
-                    });
+                        }
+                    };
+                });
             });
         self.dialogs(ctx);
         self.take_screenshot(ctx);

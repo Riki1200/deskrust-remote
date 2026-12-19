@@ -138,6 +138,7 @@ fn server_stats<S: ServerScreen>(
     let mut about = about.clone();
     about.width = own.width;
     about.height = own.height;
+    about.name.clone_from(&me);
     let (x, y) = server.cursor();
     let mut list: Vec<deskrust_ipc::PeerStats> = peers
         .iter()
@@ -312,6 +313,7 @@ pub async fn run_server_with<S: ServerScreen>(
                         ours.interface = meta.interface.clone();
                         ours.width = shape.width;
                         ours.height = shape.height;
+                        ours.name = me;
                         let _ = meta.tx.send(Message::Unknown {
                             code: deskrust_protocol::about::ABOUT,
                             payload: ours.encode(),

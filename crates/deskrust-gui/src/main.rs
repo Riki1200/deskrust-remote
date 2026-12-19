@@ -9,6 +9,7 @@ mod activity;
 mod app;
 mod bluetooth;
 mod core;
+mod draw;
 mod i18n;
 mod layout_editor;
 mod permissions;
@@ -39,6 +40,7 @@ Options:
   --screenshot <file>    Save a PNG of the window after a few seconds, then
                          quit (for documentation; hides the IP address)
   --screenshot-delay <s> Seconds to wait before the screenshot (default 3)
+  --screenshot-scroll <px>  Scroll the page down this far first
   --window-size <WxH>    Initial window size in points, e.g. 420x780
   --export-icon <file>   Save the application icon as a 512x512 PNG and quit
 ";
@@ -75,7 +77,12 @@ fn main() -> std::process::ExitCode {
                     }
                 };
             }
-            "-s" | "--settings" | "--show" | "--screenshot" | "--screenshot-delay"
+            "-s"
+            | "--settings"
+            | "--show"
+            | "--screenshot"
+            | "--screenshot-delay"
+            | "--screenshot-scroll"
             | "--window-size" => {
                 let Some(value) = args.next() else {
                     eprintln!("missing value after {}\n\n{HELP}", arg.to_string_lossy());
@@ -107,6 +114,13 @@ fn main() -> std::process::ExitCode {
                             }
                         }
                     }
+                    "--screenshot-scroll" => match value.to_string_lossy().parse::<f32>() {
+                        Ok(s) if s.is_finite() && s >= 0.0 => opts.screenshot_scroll = s,
+                        _ => {
+                            eprintln!("bad number after --screenshot-scroll\n\n{HELP}");
+                            return std::process::ExitCode::from(3);
+                        }
+                    },
                     "--screenshot-delay" => match value.to_string_lossy().parse::<f32>() {
                         Ok(s) if s.is_finite() && s >= 0.0 => opts.screenshot_delay = s,
                         _ => {

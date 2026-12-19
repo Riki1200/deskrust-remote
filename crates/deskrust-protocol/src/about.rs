@@ -132,6 +132,8 @@ pub struct Battery {
 /// What a computer says about itself.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct About {
+    /// Its screen name, as the layout knows it.
+    pub name: String,
     /// DeskRust Remote's version, `0.1.11`.
     pub app: String,
     pub system: System,
@@ -165,6 +167,7 @@ impl About {
     #[must_use]
     pub fn fields(&self) -> Vec<(&'static str, String)> {
         let mut out = vec![
+            ("name", clean(&self.name)),
             ("app", clean(&self.app)),
             ("sys", self.system.key().to_owned()),
             ("os", clean(&self.os)),
@@ -188,6 +191,7 @@ impl About {
     pub fn set(&mut self, key: &str, value: &str) {
         let battery = || self.battery.unwrap_or_default();
         match key {
+            "name" => self.name = clean(value),
             "app" => self.app = clean(value),
             "sys" => self.system = System::from_key(value),
             "os" => self.os = clean(value),
@@ -253,6 +257,7 @@ mod tests {
 
     fn sample() -> About {
         About {
+            name: "macbook".into(),
             app: "0.1.11".into(),
             system: System::MacOs,
             os: "macOS 26.1".into(),

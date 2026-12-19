@@ -717,3 +717,54 @@
 
 > For a Mac: Ctrl+C, Ctrl+V and other shortcuts work as Command+C, Command+V. The Super (Windows) key becomes Control.
 < Para um Mac: Ctrl+C, Ctrl+V e os outros atalhos funcionam como Command+C, Command+V. A tecla Super (Windows) passa a ser Control.
+
+> Cable
+< Cabo
+
+> Clipboard
+< Área de transferência
+
+> It does not say more: it runs Deskflow or an older DeskRust Remote.
+< Não diz mais: usa o Deskflow ou um DeskRust Remote mais antigo.
+
+> Keys
+< Teclas
+
+> Mouse
+< Mouse
+
+> Other
+< Outros
+
+> Same computer
+< Mesmo computador
+
+> See the activity
+< Ver a atividade
+
+> Traffic
+< Tráfego
+
+> USB
+< USB
+
+> VPN
+< VPN
+
+> Wi-Fi
+< Wi-Fi
+
+> charging
+< carregando
+
+> last minute
+< último minuto
+
+> monitors
+< monitores
+
+> on battery
+< na bateria
+
+> plugged in
+< na tomada
