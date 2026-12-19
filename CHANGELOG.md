@@ -1,8 +1,8 @@
 # Changelog
 
-## v0.1.13 — 2026-12-19
+## v0.1.14 — 2026-12-19
 
-The mouse on the Mac after an update, and the Mac keeps its own keyboard.
+The Mac keeps its own keyboard, and its permissions across updates.
 
 - **A Mac types with its own keyboard layout.** With a DeskRust server, a
   Mac client presses the same physical key the server's user pressed and
@@ -15,6 +15,15 @@ The mouse on the Mac after an update, and the Mac keeps its own keyboard.
   Mac, on by default), no longer on the server's Screens page. While it is
   on, the Mac ignores the server's modifier remapping, so the two settings
   can no longer cancel each other out.
+- **Signing the Mac app made easy**: `packaging/macos/make-signing-certificate.sh`
+  creates the certificate in one step. With it as a GitHub secret, every
+  release carries the same signature and Macs keep the Accessibility
+  permission across updates. CI checks the certificate on every push, and
+  a release whose signing fails stops instead of shipping unsigned.
+
+## v0.1.13 — 2026-12-19
+
+The mouse on the Mac after an update.
 
 - **Start stops a leftover core first.** A core left running (the app
   closed without stopping it, crashed, or replaced by an update while it
@@ -23,11 +32,6 @@ The mouse on the Mac after an update, and the Mac keeps its own keyboard.
   permissions given to the new version, could not move the mouse on a
   Mac. Now the app asks it to stop and says so in the Log.
 - The Mac always says in the Log whether it may move the mouse.
-- **Signing the Mac app made easy**: `packaging/macos/make-signing-certificate.sh`
-  creates the certificate in one step. With it as a GitHub secret, every
-  release carries the same signature and Macs keep the Accessibility
-  permission across updates. CI checks the certificate on every push, and
-  a release whose signing fails stops instead of shipping unsigned.
 
 ## v0.1.12 — 2026-12-19
 
