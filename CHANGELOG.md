@@ -12,6 +12,11 @@ Bluetooth when the network fails.
   and messages run over Bluetooth. Linux (BlueZ, over D-Bus) and Windows
   are client and server; a Mac is a client for now. Off unless turned on,
   on the home page. Not yet tested on real computers.
+- GNOME on Wayland: the cursor now crosses to a computer that connects
+  after the server started. GNOME takes new pointer barriers only while the
+  capture is off, and refused them without an error the server could see,
+  so the edge never let the cursor through. The capture is now turned off
+  before the barriers change, and a refusal is logged.
 
 ## v0.1.3 — 2026-12-18
 

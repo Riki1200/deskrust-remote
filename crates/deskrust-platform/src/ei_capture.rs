@@ -14,6 +14,7 @@
 
 use crate::keysym::keysym_to_key_id;
 use crate::{Rect, ServerScreen, ServerScreenEvent, ServerScreenEvents, sides};
+use ashpd::desktop::Session;
 use ashpd::desktop::input_capture::{Barrier, Capabilities, InputCapture};
 use deskrust_protocol::clipboard::ClipboardData;
 use deskrust_protocol::keys::{
@@ -424,6 +425,66 @@ fn barriers(zones: &[(i32, i32, i32, i32)], sides: u32) -> Vec<Barrier> {
     out
 }
 
+/// Puts barriers on the edges named by `sides` and turns the capture on,
+/// or leaves it off when no edge leads to another computer. Returns
+/// whether the capture is on.
+///
+/// GNOME takes new barriers only while the capture is off, so it is
+/// turned off first. The portal answers a refused barrier in its reply,
+/// not as a call error, so the reply is read.
+async fn apply_barriers(
+    portal: &InputCapture<'_>,
+    session: &Session<'_, InputCapture<'_>>,
+    zones: &[(i32, i32, i32, i32)],
+    zone_set: u32,
+    sides: u32,
+) -> bool {
+    if let Err(e) = portal.disable(session).await {
+        log::debug!("input capture was not on: {e}");
+    }
+    let list = barriers(zones, sides);
+    if list.is_empty() {
+        log::info!("input capture off: no other computer next to an edge of this screen");
+        return false;
+    }
+    let refused = match portal.set_pointer_barriers(session, &list, zone_set).await {
+        Err(e) => {
+            log::warn!("cannot set pointer barriers: {e}");
+            return false;
+        }
+        Ok(request) => match request.response() {
+            Err(e) => {
+                log::warn!("the desktop refused the pointer barriers: {e}");
+                return false;
+            }
+            Ok(r) => r.failed_barriers().len(),
+        },
+    };
+    if refused == list.len() {
+        log::warn!("the desktop refused all {refused} pointer barriers");
+        return false;
+    }
+    if refused > 0 {
+        log::warn!(
+            "the desktop refused {refused} of {} pointer barriers",
+            list.len()
+        );
+    }
+    match portal.enable(session).await {
+        Ok(()) => {
+            log::info!(
+                "input capture on: {} pointer barriers on sides {sides:#x}",
+                list.len() - refused
+            );
+            true
+        }
+        Err(e) => {
+            log::warn!("cannot enable input capture: {e}");
+            false
+        }
+    }
+}
+
 #[allow(clippy::too_many_lines)]
 async fn run(
     state: Arc<Mutex<State>>,
@@ -524,7 +585,6 @@ async fn run(
     let _ = ready.send(Ok(()));
 
     let mut sides = 0u32;
-    let mut enabled = false;
     let mut activation: Option<u32> = None;
     let mut translator = Translator::default();
     let unclaimed = tokio::time::sleep(Duration::from_secs(3600));
@@ -536,17 +596,9 @@ async fn run(
             c = cmd.recv() => match c {
                 None => break,
                 Some(Cmd::Barriers(new)) => {
-                    sides = new;
-                    let list = barriers(&zones, sides);
-                    log::debug!("input capture barriers: {} on sides {sides:#x}", list.len());
-                    if let Err(e) = portal.set_pointer_barriers(&session, &list, zone_set).await {
-                        log::warn!("cannot set pointer barriers: {e}");
-                    }
-                    if !enabled {
-                        match portal.enable(&session).await {
-                            Ok(()) => enabled = true,
-                            Err(e) => log::warn!("cannot enable input capture: {e}"),
-                        }
+                    if new != sides {
+                        sides = new;
+                        apply_barriers(&portal, &session, &zones, zone_set, sides).await;
                     }
                 }
                 Some(Cmd::Release(x, y)) => {
@@ -617,19 +669,15 @@ async fn run(
                 }
             },
             Some(_) = disabled.next() => {
-                log::info!("input capture disabled by the desktop");
-                enabled = false;
+                // Also after our own Disable, before new barriers.
+                log::debug!("input capture disabled");
             },
             Some(_) = zones_changed.next() => {
                 if let Some((z, set)) = load_zones().await {
                     zones = z;
                     zone_set = set;
                     update_shape(&zones);
-                    let list = barriers(&zones, sides);
-                    let _ = portal.set_pointer_barriers(&session, &list, zone_set).await;
-                    if !enabled && portal.enable(&session).await.is_ok() {
-                        enabled = true;
-                    }
+                    apply_barriers(&portal, &session, &zones, zone_set, sides).await;
                     let _ = events.send(ServerScreenEvent::Screen(crate::ScreenEvent::ShapeChanged));
                 }
             },
