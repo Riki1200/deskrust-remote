@@ -13,13 +13,14 @@ use deskrust_config::ServerConfig;
 use deskrust_ipc::{ConnectionState, CoreEvent};
 use deskrust_net::{BoxIo, FrameReader, FrameWriter, Listener, NetError, Peer, ServerSecurity};
 use deskrust_platform::{ServerScreen, ServerScreenEvent};
-use deskrust_protocol::clipboard::{Assembler, ClipboardData, Progress};
+use deskrust_protocol::clipboard::{Assembler, ClipboardData, Outbox, Progress};
 use deskrust_protocol::hello::{
     CLIENT_MIN_MINOR, Hello, HelloBack, NetworkProtocol, PROTOCOL_MAJOR, PROTOCOL_MINOR,
 };
 use deskrust_protocol::message::{ClipboardId, Message, ScreenInfo};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
+use tokio::sync::mpsc::error::TryRecvError;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
 /// Keepalive period (C++ `kKeepAliveRate`).
@@ -358,21 +359,49 @@ async fn handshake(
     }
 }
 
+/// Sends what the server queues for one client. Input goes before
+/// clipboard chunks (see [`Outbox`]), so a large clipboard never holds the
+/// mouse back.
 async fn writer_loop(mut writer: FrameWriter, mut rx: UnboundedReceiver<Message>, minor: u16) {
-    let mut keepalive = tokio::time::interval(KEEP_ALIVE_RATE);
-    keepalive.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    // Every few seconds even while a clipboard is being sent: the client
+    // answers each one, and the server drops a client it does not hear from.
+    let mut next_keepalive = tokio::time::Instant::now() + KEEP_ALIVE_RATE;
+    let mut outbox = Outbox::new();
+    let mut open = true;
     loop {
-        let msg = tokio::select! {
-            m = rx.recv() => match m {
-                Some(m) => m,
-                None => {
-                    // Removed by the server: say goodbye.
-                    let _ = writer.send_message(&Message::Close, minor).await;
-                    let _ = writer.shutdown().await;
-                    return;
+        // Everything already queued, so input can pass clipboard chunks.
+        while open {
+            match rx.try_recv() {
+                Ok(m) => outbox.push(m),
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => {
+                    open = false;
+                    // Removed by the server: no point finishing a clipboard.
+                    outbox.drop_bulk();
                 }
+            }
+        }
+        if open && tokio::time::Instant::now() >= next_keepalive {
+            outbox.push(Message::KeepAlive);
+            next_keepalive = tokio::time::Instant::now() + KEEP_ALIVE_RATE;
+        }
+        let msg = match outbox.pop() {
+            Some(m) => m,
+            None if !open => {
+                let _ = writer.send_message(&Message::Close, minor).await;
+                let _ = writer.shutdown().await;
+                return;
+            }
+            None => tokio::select! {
+                m = rx.recv() => {
+                    match m {
+                        Some(m) => outbox.push(m),
+                        None => open = false,
+                    }
+                    continue;
+                }
+                () = tokio::time::sleep_until(next_keepalive) => continue,
             },
-            _ = keepalive.tick() => Message::KeepAlive,
         };
         if msg.min_minor() > minor {
             continue; // e.g. relative moves for a 1.1 client

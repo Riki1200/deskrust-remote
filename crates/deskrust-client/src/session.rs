@@ -6,7 +6,7 @@ use crate::{Notifier, ScrollSettings};
 use deskrust_ipc::{ConnectionRefusal, ConnectionState, CoreEvent};
 use deskrust_net::{Connection, FrameReader, FrameWriter, NetError};
 use deskrust_platform::{ClientScreen, ScreenEvent};
-use deskrust_protocol::clipboard::{self, Assembler, ClipboardData, Progress};
+use deskrust_protocol::clipboard::{self, Assembler, ClipboardData, Outbox, Progress};
 use deskrust_protocol::hello::{ClientNegotiation, PROTOCOL_MAJOR, negotiate_client};
 use deskrust_protocol::message::{CLIPBOARD_COUNT, ClipboardId};
 use deskrust_protocol::options::{self, OptionId, OptionValue};
@@ -174,6 +174,9 @@ struct Session<'n> {
     assembler: Assembler,
     own: [bool; CLIPBOARD_COUNT as usize],
     sent: [Option<Vec<u8>>; CLIPBOARD_COUNT as usize],
+    /// Clipboard chunks still to send, one per turn of the loop when
+    /// nothing else is waiting, so input is never held back by them.
+    outbox: Outbox,
     relative_moves: bool,
     restore: Option<(i32, i32)>,
     oversize_logged: bool,
@@ -205,6 +208,7 @@ impl<'n> Session<'n> {
             assembler: Assembler::new(limit_bytes(max_kib)),
             own: [false; CLIPBOARD_COUNT as usize],
             sent: [None, None],
+            outbox: Outbox::new(),
             relative_moves: false,
             restore: None,
             oversize_logged: false,
@@ -238,7 +242,11 @@ impl<'n> Session<'n> {
                     None => std::future::pending().await,
                 }
             };
+            let sending = !self.outbox.is_empty();
             let flow = tokio::select! {
+                // Messages from the server and local events first; a
+                // clipboard chunk only when neither is waiting.
+                biased;
                 frame = rx.next_frame() => match frame {
                     Ok(Some(frame)) => self.on_frame(&frame, rx.has_buffered_frame(), tx, screen).await,
                     Ok(None) => Ok(Flow::End(SessionEnd::Closed)),
@@ -249,6 +257,7 @@ impl<'n> Session<'n> {
                     log::warn!("server is dead");
                     Ok(Flow::End(SessionEnd::Failed("server is not responding".into())))
                 }
+                () = std::future::ready(()), if sending => self.send_next_chunk(tx).await,
             };
             match flow {
                 Ok(Flow::Continue) => {}
@@ -364,7 +373,7 @@ impl<'n> Session<'n> {
                 if self.clipboard_enabled {
                     for id in 0..CLIPBOARD_COUNT {
                         if self.own[usize::from(id)] {
-                            self.send_clipboard(id, tx, screen).await?;
+                            self.queue_clipboard(id, screen);
                         }
                     }
                 }
@@ -521,7 +530,7 @@ impl<'n> Session<'n> {
                 self.own[usize::from(id)] = true;
                 self.sent[usize::from(id)] = None;
                 if !self.active {
-                    self.send_clipboard(id, tx, screen).await?;
+                    self.queue_clipboard(id, screen);
                 }
             }
             ScreenEvent::Failed(why) => return Ok(Flow::End(SessionEnd::Failed(why))),
@@ -642,15 +651,11 @@ impl<'n> Session<'n> {
         None
     }
 
-    /// Send a clipboard we own if it changed since we last sent it.
-    async fn send_clipboard<S: ClientScreen + ?Sized>(
-        &mut self,
-        id: ClipboardId,
-        tx: &mut FrameWriter,
-        screen: &mut S,
-    ) -> Result<(), NetError> {
+    /// Queue a clipboard we own for sending if it changed since we last
+    /// sent it; the loop sends it a chunk at a time.
+    fn queue_clipboard<S: ClientScreen + ?Sized>(&mut self, id: ClipboardId, screen: &mut S) {
         let Some(data) = screen.clipboard(id) else {
-            return Ok(());
+            return;
         };
         let bytes = data.marshal();
         if bytes.len() as u64 >= self.clipboard_max_kib.saturating_mul(1024) {
@@ -658,17 +663,23 @@ impl<'n> Session<'n> {
                 "not sending clipboard data, exceeds limit: {} KB",
                 self.clipboard_max_kib
             );
-            return Ok(());
+            return;
         }
         let slot = &mut self.sent[usize::from(id)];
         if slot.as_deref() == Some(bytes.as_slice()) {
-            return Ok(());
+            return;
         }
         for msg in clipboard::chunk(id, self.seq, &bytes) {
-            tx.send_message(&msg, self.minor).await?;
+            self.outbox.push(msg);
         }
         *slot = Some(bytes);
-        Ok(())
+    }
+
+    async fn send_next_chunk(&mut self, tx: &mut FrameWriter) -> Result<Flow, NetError> {
+        if let Some(msg) = self.outbox.pop() {
+            tx.send_message(&msg, self.minor).await?;
+        }
+        Ok(Flow::Continue)
     }
 
     /// `LSYN`: two-letter codes run together, e.g. `enfrde`.

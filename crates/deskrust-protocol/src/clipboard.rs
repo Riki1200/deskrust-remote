@@ -4,13 +4,23 @@
 //! `ClipboardChunk::assemble`.
 //!
 //! A transfer is: a start chunk whose data is the total size in decimal ASCII,
-//! one or more data chunks of at most 512 KiB, and an end chunk with no data.
+//! one or more data chunks, and an end chunk with no data.
+//!
+//! A large clipboard (an image) goes in many small chunks, and [`Outbox`]
+//! sends them only when no input is waiting, so the mouse and keyboard
+//! never wait behind it. That matters most over Bluetooth, which moves a
+//! few hundred KB a second.
 
 use crate::message::{ClipboardId, Message};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
-/// Size of the data chunks the C++ implementation sends.
+/// Size of the data chunks the C++ implementation sends. Receivers take any
+/// size up to this.
 pub const CHUNK_SIZE: usize = 512 * 1024;
+
+/// Size of the data chunks sent here: small, so a mouse move waits at most
+/// one of them (about a tenth of a second over Bluetooth).
+pub const SEND_CHUNK_SIZE: usize = 16 * 1024;
 
 /// Value of the `mark` byte of a `DCLP` message.
 pub mod mark {
@@ -118,7 +128,7 @@ impl ClipboardData {
 ///
 /// Like the C++ sender, an empty clipboard still sends one empty data chunk.
 pub fn chunk(id: ClipboardId, seq: u32, data: &[u8]) -> Vec<Message> {
-    let mut out = Vec::with_capacity(3 + data.len() / CHUNK_SIZE);
+    let mut out = Vec::with_capacity(3 + data.len() / SEND_CHUNK_SIZE);
     out.push(Message::Clipboard {
         id,
         seq,
@@ -133,7 +143,7 @@ pub fn chunk(id: ClipboardId, seq: u32, data: &[u8]) -> Vec<Message> {
             data: Vec::new(),
         });
     }
-    for piece in data.chunks(CHUNK_SIZE) {
+    for piece in data.chunks(SEND_CHUNK_SIZE) {
         out.push(Message::Clipboard {
             id,
             seq,
@@ -278,6 +288,56 @@ impl Assembler {
     }
 }
 
+/// Messages waiting to be sent to one peer, in two lanes: everything else
+/// (input, keep-alives, control) goes first, in order; clipboard chunks go
+/// when nothing else waits.
+///
+/// A new clipboard replaces one of the same id still waiting: what is left
+/// of the old one is dropped, and the receiver starts over at the new start
+/// chunk (the C++ receiver does the same).
+#[derive(Debug, Default)]
+pub struct Outbox {
+    urgent: VecDeque<Message>,
+    bulk: VecDeque<Message>,
+}
+
+impl Outbox {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn push(&mut self, msg: Message) {
+        match &msg {
+            Message::Clipboard { id, mark, .. } => {
+                if *mark == mark::START {
+                    let id = *id;
+                    self.bulk.retain(
+                        |m| !matches!(m, Message::Clipboard { id: other, .. } if *other == id),
+                    );
+                }
+                self.bulk.push_back(msg);
+            }
+            _ => self.urgent.push_back(msg),
+        }
+    }
+
+    /// The next message to send: input first, then clipboard chunks.
+    pub fn pop(&mut self) -> Option<Message> {
+        self.urgent.pop_front().or_else(|| self.bulk.pop_front())
+    }
+
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.urgent.is_empty() && self.bulk.is_empty()
+    }
+
+    /// Forget the clipboard chunks still waiting (the peer is going away).
+    pub fn drop_bulk(&mut self) {
+        self.bulk.clear();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -328,8 +388,77 @@ mod tests {
     }
 
     #[test]
+    fn outbox_sends_input_before_clipboard_chunks() {
+        let mut out = Outbox::new();
+        for m in chunk(0, 1, &[7u8; SEND_CHUNK_SIZE * 3]) {
+            out.push(m);
+        }
+        out.push(Message::MouseMove { x: 1, y: 2 });
+        assert_eq!(out.pop(), Some(Message::MouseMove { x: 1, y: 2 }));
+        assert!(matches!(
+            out.pop(),
+            Some(Message::Clipboard {
+                mark: mark::START,
+                ..
+            })
+        ));
+        out.push(Message::KeepAlive);
+        assert_eq!(out.pop(), Some(Message::KeepAlive));
+        let mut rest = 0;
+        while let Some(m) = out.pop() {
+            assert!(matches!(m, Message::Clipboard { .. }));
+            rest += 1;
+        }
+        assert_eq!(rest, 3 + 1); // three data chunks and the end
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn outbox_newer_clipboard_replaces_the_waiting_one() {
+        let mut out = Outbox::new();
+        for m in chunk(0, 1, &[1u8; SEND_CHUNK_SIZE * 2]) {
+            out.push(m);
+        }
+        for m in chunk(1, 1, b"other") {
+            out.push(m);
+        }
+        // The old start chunk is already sent; the rest is replaced.
+        assert!(matches!(
+            out.pop(),
+            Some(Message::Clipboard {
+                id: 0,
+                mark: mark::START,
+                ..
+            })
+        ));
+        for m in chunk(0, 2, b"new") {
+            out.push(m);
+        }
+        let mut asm = Assembler::new(1 << 20);
+        let mut done = Vec::new();
+        // The receiver saw the old start; it then gets clipboard 1 and the
+        // new clipboard 0 whole.
+        assert!(matches!(
+            asm.push(0, 1, mark::START, b"32768"),
+            Progress::Started
+        ));
+        while let Some(Message::Clipboard {
+            id,
+            seq,
+            mark,
+            data,
+        }) = out.pop()
+        {
+            if let Progress::Finished { id, data, .. } = asm.push(id, seq, mark, &data) {
+                done.push((id, data));
+            }
+        }
+        assert_eq!(done, vec![(1, b"other".to_vec()), (0, b"new".to_vec())]);
+    }
+
+    #[test]
     fn chunk_and_assemble_large() {
-        let data: Vec<u8> = (0..CHUNK_SIZE * 2 + 10).map(|i| i as u8).collect();
+        let data: Vec<u8> = (0..SEND_CHUNK_SIZE * 2 + 10).map(|i| i as u8).collect();
         let msgs = chunk(0, 5, &data);
         assert_eq!(msgs.len(), 5); // start, 3 data, end
         let mut asm = Assembler::new(4 * 1024 * 1024);

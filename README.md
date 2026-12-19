@@ -164,7 +164,9 @@ restart.
 | FreeBSD | no | no |
 
 Bluetooth is slower than the network: the mouse may lag a little, and large
-clipboard images take a while. Not yet tested on real computers.
+clipboard images take a while (Bluetooth moves a few hundred KB a second).
+The clipboard goes in small pieces sent only between mouse and keyboard
+events, so the mouse keeps moving while an image is on its way. Not yet tested on real computers.
 
 ### Windows: UAC prompts, the logon screen and Ctrl+Alt+Del
 

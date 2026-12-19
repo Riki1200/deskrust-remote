@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.1.8 — 2026-12-19
+
+The mouse no longer waits behind a large clipboard.
+
+- Clipboard data goes in 16 KB pieces instead of 512 KB, and only when no
+  mouse or keyboard event is waiting, on the server and on the client.
+  Before, every piece of a copied image was queued ahead of the mouse: over
+  Bluetooth, a 3 MB image froze the mouse for half a minute. Receivers
+  (also Deskflow's) accept pieces of any size.
+- A newer copy replaces one still being sent, instead of waiting for it.
+- The server sends its keep-alive every 3 seconds even while it sends a
+  clipboard, so a slow transfer no longer gets the client dropped as dead.
+
 ## v0.1.7 — 2026-12-19
 
 macOS permissions in the app, and Bluetooth followed as it changes.
