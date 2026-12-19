@@ -14,7 +14,8 @@ use objc2_core_graphics::{
     CGDisplayHideCursor, CGDisplayShowCursor, CGEvent, CGEventField, CGEventFlags, CGEventSource,
     CGEventSourceStateID, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement,
     CGEventTapProxy, CGEventType, CGGetActiveDisplayList, CGMainDisplayID, CGMouseButton,
-    CGScrollEventUnit, CGWarpMouseCursorPosition,
+    CGPreflightPostEventAccess, CGRequestPostEventAccess, CGScrollEventUnit,
+    CGWarpMouseCursorPosition,
 };
 use objc2_foundation::{NSData, NSString};
 use std::ffi::c_void;
@@ -67,6 +68,19 @@ pub(crate) fn cursor_pos() -> (i32, i32) {
 /// Modifier and lock flags as the system sees them now.
 pub(crate) fn current_flags() -> u64 {
     CGEventSource::flags_state(CGEventSourceStateID::CombinedSessionState).0
+}
+
+/// Whether macOS lets this app post keyboard and mouse events (the
+/// Accessibility permission). Without it, posted events are dropped
+/// without any error.
+pub(crate) fn can_post_events() -> bool {
+    CGPreflightPostEventAccess()
+}
+
+/// Asks macOS for the Accessibility permission: it lists the app in
+/// System Settings and shows its own prompt. Returns whether it is given.
+pub(crate) fn request_post_events() -> bool {
+    CGRequestPostEventAccess()
 }
 
 pub(crate) fn warp(x: i32, y: i32) {

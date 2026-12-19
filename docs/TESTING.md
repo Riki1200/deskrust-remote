@@ -111,6 +111,13 @@ To uninstall: `sudo dnf remove deskrust-remote`.
    list press **+**, open the app with right-click → Show Package Contents,
    and pick `Contents/MacOS/deskrust-remote-core`.
 
+   **After installing a new version**, select DeskRust Remote in
+   **Accessibility** (and Input Monitoring), remove it with **−** and add it
+   again. The app is not signed with an Apple certificate, so macOS sees
+   each version as a different app: the switch stays on, but the permission
+   no longer works, and the server's mouse moves nothing on the Mac without
+   any error.
+
 ### Where the files are
 
 | | Settings and certificates |
@@ -443,7 +450,7 @@ second, and a server keeps listening on every network without a restart.
 For each failure, write down:
 
 ```text
-Version:        0.1.5
+Version:        0.1.6
 Server:         Fedora 45, Wayland  (OS, version, Wayland/X11)
 Client:         Windows 11 x64
 Check:          K2

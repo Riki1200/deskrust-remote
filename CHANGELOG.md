@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.6 — 2026-12-19
+
+The Mac asks for the permission to move the mouse.
+
+- Mac client: checks the Accessibility permission when it starts. Without
+  it, macOS drops the server's mouse and keyboard events without an error,
+  so the cursor crossed to the Mac but nothing moved there. Now macOS shows
+  its prompt, and the Log says what to turn on. After installing a new
+  version, remove DeskRust Remote from the Accessibility list and add it
+  again (see docs/TESTING.md).
+
 ## v0.1.5 — 2026-12-19
 
 The cursor crosses on GNOME.
