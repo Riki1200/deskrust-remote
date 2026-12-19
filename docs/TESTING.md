@@ -125,28 +125,31 @@ To uninstall: `sudo dnf remove deskrust-remote`.
    **To keep the permissions across updates**, sign every release with the
    same certificate. A self-signed one is enough for this (it does not stop
    the "unknown developer" warning; only a paid Apple ID does). Once, on
-   any computer with `openssl`:
+   Fedora or the Mac, from the repository:
 
    ```sh
-   openssl req -x509 -newkey rsa:2048 -sha256 -days 3650 -nodes \
-     -keyout signing-key.pem -out signing-cert.pem \
-     -subj "/CN=DeskRust Remote Signing" \
-     -addext "basicConstraints=critical,CA:false" \
-     -addext "keyUsage=critical,digitalSignature" \
-     -addext "extendedKeyUsage=critical,codeSigning"
-   openssl pkcs12 -export -inkey signing-key.pem -in signing-cert.pem \
-     -name "DeskRust Remote Signing" -out signing.p12 \
-     -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
-   base64 -w0 signing.p12 > signing.p12.b64
+   packaging/macos/make-signing-certificate.sh ~/deskrust-signing
    ```
 
-   `openssl pkcs12` asks for a password. In the repository on GitHub, go to
-   **Settings → Secrets and variables → Actions** and add two repository
-   secrets: `MACOS_SIGNING_P12` with the contents of `signing.p12.b64`, and
-   `MACOS_SIGNING_PASSWORD` with that password. Keep `signing-key.pem` and
-   `signing.p12` private, somewhere safe: a new certificate means giving the
-   permissions once more. The next release is signed with it; give the
-   permissions once to that version, and later versions keep them.
+   It creates the certificate, its key and a random password in that folder
+   (never overwriting anything) and prints the next step: two repository
+   secrets on GitHub, **Settings → Secrets and variables → Actions**:
+   `MACOS_SIGNING_P12` with the contents of `signing.p12.b64`, and
+   `MACOS_SIGNING_PASSWORD` with the contents of `password.txt`. With the
+   `gh` command:
+
+   ```sh
+   gh secret set MACOS_SIGNING_P12      < ~/deskrust-signing/signing.p12.b64
+   gh secret set MACOS_SIGNING_PASSWORD < ~/deskrust-signing/password.txt
+   ```
+
+   Keep that folder private and safe, out of the repository: a new
+   certificate means giving the permissions once more. From then on, CI
+   checks the certificate on every push, and a release whose signing fails
+   stops instead of shipping unsigned. Give the permissions once to the
+   first signed version (remove the old entry first:
+   `tccutil reset Accessibility io.github.riki1200.deskrust-remote`);
+   later versions keep them.
 
 ### Where the files are
 

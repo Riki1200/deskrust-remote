@@ -45,6 +45,21 @@ jobs:
       - name: Test
         shell: bash
         run: bash .github/ci/test.sh
+      # Find a broken signing certificate on every push, not when a
+      # release is already being built.
+      - name: Check the macOS signing certificate
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          SIGNING_P12: ${{ secrets.MACOS_SIGNING_P12 }}
+          SIGNING_PASSWORD: ${{ secrets.MACOS_SIGNING_PASSWORD }}
+        run: |
+          if [ -z "$SIGNING_P12" ]; then
+            echo "::warning::no MACOS_SIGNING_P12 secret: macOS releases are signed ad-hoc and Macs lose their permissions on every update. See packaging/macos/make-signing-certificate.sh"
+            exit 0
+          fi
+          cp /usr/bin/true "$RUNNER_TEMP/signing-check"
+          packaging/macos/sign.sh "$RUNNER_TEMP/signing-check"
 
   msrv:
     name: Minimum Rust version (1.87)

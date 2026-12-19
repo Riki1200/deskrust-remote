@@ -103,7 +103,10 @@ Each [release](https://github.com/Riki1200/deskrust-remote/releases) has:
 - macOS: `DeskRust Remote.app` zipped, for Apple Silicon and Intel. It is
   not signed with an Apple Developer ID yet: the first time, try to open it,
   then press **Open Anyway** in System Settings → Privacy & Security
-  ([details](docs/TESTING.md#mac)).
+  ([details](docs/TESTING.md#mac)). Releases signed with the project's own
+  certificate keep the Accessibility permission across updates; until
+  then, give it again after each update
+  ([how to set up signing](docs/TESTING.md#mac)).
 
 Builds and tests run on every push for Linux, Windows and macOS, and in
 Debian 13, Ubuntu 24.04, Fedora, openSUSE Tumbleweed and Arch Linux

@@ -11,6 +11,11 @@ The mouse on the Mac after an update.
   permissions given to the new version, could not move the mouse on a
   Mac. Now the app asks it to stop and says so in the Log.
 - The Mac always says in the Log whether it may move the mouse.
+- **Signing the Mac app made easy**: `packaging/macos/make-signing-certificate.sh`
+  creates the certificate in one step. With it as a GitHub secret, every
+  release carries the same signature and Macs keep the Accessibility
+  permission across updates. CI checks the certificate on every push, and
+  a release whose signing fails stops instead of shipping unsigned.
 
 ## v0.1.12 — 2026-12-19
 
