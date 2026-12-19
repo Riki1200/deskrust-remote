@@ -4,20 +4,23 @@
 //! thread that opened the channel, so each channel gets its own thread that
 //! runs that loop; [`crate::bridge`] links it to the async side.
 //!
-//! A Mac is a Bluetooth **client** for now: it connects to a Linux or
-//! Windows server. Accepting connections needs an SDP record published
-//! through an API Apple has left behind, and that is not done yet.
+//! As a server, a Mac publishes an SDP record for the service and is told
+//! of each channel a client opens; one thread serves them all.
 
 mod sys;
 
 use crate::Device;
 use deskrust_net::{BoxIo, Peer};
 use std::io;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tokio::sync::mpsc::UnboundedSender;
 
 /// Time to find the service on the other computer and open the channel.
 const OPEN_TIMEOUT: Duration = Duration::from_secs(40);
+/// Time to publish the service.
+const START_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub(crate) async fn paired_devices() -> io::Result<Vec<Device>> {
     tokio::task::spawn_blocking(sys::paired_devices)
@@ -43,18 +46,51 @@ pub(crate) async fn dial(address: &str) -> io::Result<BoxIo> {
     }
 }
 
-pub(crate) struct Serving;
+/// The server thread, while it runs.
+pub(crate) struct Serving {
+    stop: Arc<AtomicBool>,
+    /// Set when the server thread ends (Bluetooth was turned off).
+    ended: Arc<AtomicBool>,
+}
 
 impl Serving {
-    #[allow(clippy::unused_async)]
+    #[allow(clippy::unused_async)] // async on Linux
     pub(crate) async fn check(&self) -> io::Result<()> {
-        Ok(())
+        if self.ended.load(Ordering::SeqCst) {
+            Err(io::Error::other("Bluetooth stopped accepting clients"))
+        } else {
+            Ok(())
+        }
     }
 }
 
-pub(crate) async fn serve(_incoming: UnboundedSender<(BoxIo, Peer)>) -> io::Result<Serving> {
-    Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        "a Mac cannot accept Bluetooth connections yet: make the Mac the client",
-    ))
+impl Drop for Serving {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::SeqCst);
+    }
+}
+
+/// Publish the service and accept clients on a thread of its own, where
+/// IOBluetooth delivers its callbacks.
+pub(crate) async fn serve(incoming: UnboundedSender<(BoxIo, Peer)>) -> io::Result<Serving> {
+    let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+    let stop = Arc::new(AtomicBool::new(false));
+    let ended = Arc::new(AtomicBool::new(false));
+    let runtime = tokio::runtime::Handle::current();
+    let (s, e) = (Arc::clone(&stop), Arc::clone(&ended));
+    std::thread::Builder::new()
+        .name("bluetooth-server".into())
+        .spawn(move || sys::run_server(incoming, runtime, ready_tx, &s, &e))?;
+    match tokio::time::timeout(START_TIMEOUT, ready_rx).await {
+        Ok(Ok(Ok(()))) => Ok(Serving { stop, ended }),
+        Ok(Ok(Err(e))) => Err(e),
+        Ok(Err(_)) => Err(io::Error::other("the Bluetooth thread ended")),
+        Err(_) => {
+            stop.store(true, Ordering::SeqCst);
+            Err(io::Error::new(
+                io::ErrorKind::TimedOut,
+                "Bluetooth did not start in time",
+            ))
+        }
+    }
 }

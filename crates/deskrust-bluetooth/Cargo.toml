@@ -22,9 +22,9 @@ tokio = { version = "1", features = ["net"] }
 # from Apple's headers, no C code). Used only in src/macos/sys.rs.
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray", "NSObject", "NSData", "NSDate"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray", "NSObject", "NSData", "NSDate", "NSDictionary", "NSValue"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFRunLoop", "CFString", "CFDate"] }
-objc2-io-bluetooth = { version = "0.3", default-features = false, features = ["std", "objc2-foundation", "Bluetooth", "IOBluetoothUserLib", "objc2", "IOBluetoothDevice", "IOBluetoothRFCOMMChannel", "IOBluetoothSDPServiceRecord", "IOBluetoothSDPUUID", "IOBluetoothObject", "IOBluetoothUserNotification"] }
+objc2-io-bluetooth = { version = "0.3", default-features = false, features = ["std", "objc2-foundation", "Bluetooth", "IOBluetoothUserLib", "objc2", "IOBluetoothDevice", "IOBluetoothRFCOMMChannel", "IOBluetoothSDPServiceRecord", "IOBluetoothSDPUUID", "IOBluetoothObject", "IOBluetoothUserNotification", "IOBluetoothHostController"] }
 
 # Windows: Winsock's Bluetooth sockets and the Bluetooth device API, through
 # windows-sys (Rust declarations and import libraries, no C code). Used only

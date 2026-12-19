@@ -26,7 +26,10 @@ From top to bottom:
 2. **Mode.** Two cards: **Server** (share this keyboard and mouse) and
    **Client** (use another computer's). They are locked while the core runs.
 3. **Mode card.**
-   - Server: the connected computers as chips, and **Configure screens…**.
+   - Server: a row per connected computer (a small drawing of it, its
+     name, system and resolution, how it is connected, latency and
+     battery; clicking the row opens Activity), and **Configure
+     screens…**. A client shows the same row for its server.
    - Client: the server address.
 4. **This computer.** The computer name, the IP address other computers use
    to reach it, and its **signature**: the SHA-256 fingerprint of its TLS
@@ -70,16 +73,33 @@ second (and at least every two seconds while nothing changes):
 
 - **Tiles**: computers connected, the screen the cursor is on and its
   position, the latency (round trip of the keep-alive, measured on the
-  server), and data sent and received with the current rate.
-- **Live map**: every screen of the layout drawn with its own shape. The
-  screen with the cursor is filled with the accent colour and shows a dot
-  where the cursor is; connected computers get a green border, the others
-  say *not connected*. A client shows the server and itself.
-- **A card per connected computer**: how it is connected (network or
-  Bluetooth, address, TLS version or *not encrypted*, protocol version,
-  screen size, latency) and what goes each way: mouse events, key events,
-  clipboard messages, other messages and bytes. A graph shows the last
-  minute of traffic.
+  server), and data sent and received with the current rate and a
+  sparkline. Five in a row when wide, three or two when narrow.
+- **A card per connected computer**, drawn:
+  - **The two computers.** A laptop when the computer has a battery, a
+    monitor otherwise; each screen has the shape of the real one and its
+    system's colour and name. The computer the cursor is on glows and a
+    pulsing dot shows where the cursor is.
+  - **The link** between them, with an icon for how they are connected:
+    Wi-Fi, cable, Bluetooth (dotted), USB, VPN or the same computer. Dots
+    move along it each way while there is traffic. The latency is above
+    it, the lock and TLS version below.
+  - **Facts** under each computer: system and version, desktop, screen
+    size and monitors, battery (and whether it is charging), the network
+    interface and the app version. Two columns when wide, stacked when
+    narrow.
+  - **Traffic**: two rings (sent and received) split into mouse, keys,
+    clipboard and other; hovering shows the numbers. A graph with the last
+    minute below them.
+- **Map of the screens**: every screen of the layout drawn as a computer at
+  its place in the grid, the cursor on the one it is in. Screens that are
+  not connected get a dashed outline.
+
+The system, desktop, battery, monitors and link of the **other** computer
+come from DeskRust Remote on that computer (0.1.11 or later), which sends
+them when the connection starts and every minute. With Deskflow or an
+older version on the other side, the card says it does not say more about
+itself and shows what the connection alone tells.
 
 If no statistics arrive for six seconds, the page says the numbers are old.
 Everything is cleared when the core stops.
@@ -226,6 +246,8 @@ deskrust-remote --settings /tmp/demo/deskrust-remote.conf --dry-run \
 - `--show main|activity|screens|settings|log` opens a page.
 - `--screenshot` saves a PNG after the delay and quits. In this mode the IP
   address is not shown, so screenshots can be published.
+- `--screenshot-scroll <px>` scrolls the page down that far first, to
+  photograph the lower part of a page taller than the screen.
 - Use a demo settings file (as above), not your own: the computer names and
   signatures in it appear in the picture.
 

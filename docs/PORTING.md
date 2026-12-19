@@ -64,7 +64,7 @@ screensaver yet, and macOS does not report its keyboard layouts.
 | X11 (`x11`) | XTEST, XFIXES selections | XInput2 raw motion, grabs | live, against an Xwayland server |
 | Wayland (`ei`, `ei_capture`) | libei sender via the RemoteDesktop portal | libei receiver via the InputCapture portal | client against a fake compositor in tests; neither side tried on a real desktop yet |
 | Windows (`mswin`) | `SendInput`, layout-aware keys, Unicode fallback | low-level hooks, hidden parked cursor | compiles for x64 and ARM64; the logic (`win_keys`) is unit tested on every platform; **not yet run on Windows** |
-| macOS (`macos`) | CoreGraphics events; characters as Unicode text, shortcuts as US keys | CoreGraphics event tap, frozen and hidden cursor | compiles for Intel and Apple Silicon; the key tables (`mac_keys`) are unit tested on every platform; **not yet run on a Mac** |
+| macOS (`macos`) | CoreGraphics events; characters as Unicode text, shortcuts as US keys | CoreGraphics event tap, frozen and hidden cursor | client: **run live** on Apple Silicon; server: compiles for Intel and Apple Silicon, not yet run; the key tables (`mac_keys`) are unit tested on every platform |
 
 ### Windows
 

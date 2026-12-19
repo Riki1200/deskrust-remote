@@ -280,8 +280,9 @@ Test in a text editor on C, with the keyboard layout you normally use.
 
 ### B — Bluetooth (when the network fails)
 
-Pair S and C first, in each system's Bluetooth settings. A Mac can only be
-C for now. Check that Bluetooth is on in both.
+Pair S and C first, in each system's Bluetooth settings. Check that
+Bluetooth is on in both. A Mac can be S or C; as S it is new in 0.1.11
+(see B9).
 
 - [ ] **B1** On C, turning on **If the network fails, connect over
       Bluetooth** lists the paired computers, S among them. With Bluetooth
@@ -302,6 +303,26 @@ C for now. Check that Bluetooth is on in both.
       10 s and keeps retrying; turning it back on reconnects.
 - [ ] **B8** With the switch off on C (the default), nothing uses Bluetooth:
       the Log never mentions it.
+- [ ] **B9** With the **Mac as S**: turn on **Also accept computers over
+      Bluetooth** and press Start. macOS may ask to allow Bluetooth for
+      DeskRust Remote: allow it. The Log says "accepting clients over
+      Bluetooth". Then repeat B4–B7 with Fedora or Windows as C.
+
+### A — Activity and the other computer
+
+Both computers on 0.1.11 or later.
+
+- [ ] **A1** Activity shows the connection as two computers: a laptop for
+      a computer with a battery, a monitor otherwise, each screen with the
+      shape of the real one and its system's name.
+- [ ] **A2** The link between them shows how they are connected: Wi-Fi,
+      cable or Bluetooth matches reality (try both on the Mac).
+- [ ] **A3** The facts under each computer are right: system and version,
+      desktop, resolution, number of monitors, battery and charging.
+- [ ] **A4** Moving the mouse into the other computer moves the dot on its
+      screen, and the dots along the link move with the traffic.
+- [ ] **A5** Home (server) lists each connected computer with its system,
+      resolution, link and latency; clicking a row opens Activity.
 
 ### U — The window
 
@@ -480,7 +501,7 @@ second, and a server keeps listening on every network without a restart.
 For each failure, write down:
 
 ```text
-Version:        0.1.10
+Version:        0.1.11
 Server:         Fedora 45, Wayland  (OS, version, Wayland/X11)
 Client:         Windows 11 x64
 Check:          K2

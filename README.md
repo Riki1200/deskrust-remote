@@ -37,9 +37,15 @@ account: computers talk to each other directly, encrypted with TLS.
   Same encryption and signatures over both. See [Bluetooth](#bluetooth).
 - **Follows network changes**: switching Wi-Fi, joining a hotspot or
   plugging a cable in reconnects within a second.
-- **Live activity**: a map of the screens with the cursor on it, latency,
-  and what each connected computer sends and receives (mouse, keys,
-  clipboard, bytes) with a one-minute graph.
+- **Live activity, drawn**: each connection as two computers joined by
+  their link (Wi-Fi, cable, Bluetooth, USB, VPN or the same computer) with
+  the traffic flowing along it, latency and encryption; a map of the
+  screens with the cursor on it; what each computer sends and receives
+  (mouse, keys, clipboard, bytes) as rings and a one-minute graph.
+- **Knows the other computer**: two DeskRust Remotes tell each other their
+  system and version, desktop, screen size and number of monitors,
+  battery, and how they are connected. With Deskflow on the other side
+  everything else still works; that part just stays empty.
 - **A log that explains itself**: recognised problems with what to do,
   filters, search and folded repeats.
 - **Clipboard sharing**: text, HTML and images.
@@ -170,7 +176,7 @@ restart.
 |---|---|---|
 | Linux (BlueZ) | yes | yes |
 | Windows | yes | yes |
-| macOS | yes | not yet: make the Mac the client |
+| macOS | yes | yes (new in 0.1.11, not yet tried on a Mac) |
 | FreeBSD | no | no |
 
 Bluetooth is slower than the network: the mouse may lag a little, and large

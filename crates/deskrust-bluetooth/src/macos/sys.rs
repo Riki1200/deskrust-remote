@@ -1,23 +1,28 @@
 //! The IOBluetooth calls: the only unsafe code of this crate on macOS.
-//! Everything here runs on one dedicated thread per channel (see
-//! [`run_client`]); the objects never leave it.
+//! Everything here runs on dedicated threads: one per outgoing channel
+//! ([`run_client`]), one for the server and all the channels it accepted
+//! ([`run_server`]). The objects never leave their thread.
 
 #![allow(unsafe_code)]
 
 use crate::bridge::Pipes;
 use crate::{Device, SERVICE_UUID_BYTES};
+use deskrust_net::{BoxIo, Peer};
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol};
-use objc2::{AnyThread, DefinedClass, define_class, msg_send};
+use objc2::{AnyThread, DefinedClass, define_class, msg_send, sel};
 use objc2_core_foundation::{CFRunLoop, kCFRunLoopDefaultMode};
-use objc2_foundation::{NSArray, NSString};
+use objc2_foundation::{NSArray, NSData, NSDictionary, NSNumber, NSString, ns_string};
 use objc2_io_bluetooth::{
-    IOBluetoothDevice, IOBluetoothRFCOMMChannel, IOBluetoothRFCOMMChannelDelegate,
-    IOBluetoothSDPUUID,
+    BluetoothHCIPowerState, IOBluetoothDevice, IOBluetoothHostController, IOBluetoothRFCOMMChannel,
+    IOBluetoothRFCOMMChannelDelegate, IOBluetoothSDPServiceRecord, IOBluetoothSDPUUID,
+    IOBluetoothUserNotificationChannelDirection,
 };
 use std::cell::{Cell, RefCell};
 use std::ffi::{c_int, c_void};
 use std::io;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::TryRecvError;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc::UnboundedSender;
@@ -268,6 +273,35 @@ fn write_all(channel: &IOBluetoothRFCOMMChannel, bytes: &[u8]) -> bool {
     true
 }
 
+/// Send what the app wrote; false once the channel or the app side has
+/// closed (the channel is then closed too).
+fn pump_once(
+    channel: &IOBluetoothRFCOMMChannel,
+    delegate: &Delegate,
+    to_send: &std::sync::mpsc::Receiver<Vec<u8>>,
+) -> bool {
+    if delegate.ivars().closed.get() {
+        log::info!("the Bluetooth channel closed");
+        delegate.ivars().received.borrow_mut().take();
+        return false;
+    }
+    loop {
+        match to_send.try_recv() {
+            Ok(bytes) => {
+                if !write_all(channel, &bytes) {
+                    break;
+                }
+            }
+            Err(TryRecvError::Empty) => return true,
+            Err(TryRecvError::Disconnected) => break,
+        }
+    }
+    // SAFETY: closing an open channel.
+    unsafe { channel.closeChannel() };
+    delegate.ivars().received.borrow_mut().take();
+    false
+}
+
 /// Run the loop in short turns, sending whatever the app wrote in between,
 /// until the channel or the app side closes.
 fn pump(
@@ -277,29 +311,268 @@ fn pump(
 ) {
     loop {
         autoreleasepool(|_| run_slice(SLICE_SECONDS));
-        if delegate.ivars().closed.get() {
-            log::info!("the Bluetooth channel closed");
-            break;
+        if !pump_once(channel, delegate, to_send) {
+            return;
         }
-        loop {
-            match to_send.try_recv() {
-                Ok(bytes) => {
-                    if !write_all(channel, &bytes) {
-                        // SAFETY: closing an open channel.
-                        unsafe { channel.closeChannel() };
-                        delegate.ivars().received.borrow_mut().take();
-                        return;
-                    }
-                }
-                Err(TryRecvError::Empty) => break,
-                Err(TryRecvError::Disconnected) => {
-                    // SAFETY: closing an open channel.
-                    unsafe { channel.closeChannel() };
-                    delegate.ivars().received.borrow_mut().take();
-                    return;
-                }
+    }
+}
+
+// ---- The server ----
+
+/// How often the server checks that Bluetooth is still on.
+const POWER_CHECK: Duration = Duration::from_secs(2);
+/// The RFCOMM channel asked for; IOBluetooth picks another when it is taken.
+const PREFERRED_CHANNEL: u8 = 9;
+
+/// Whether this Mac's Bluetooth is on.
+pub(crate) fn powered() -> bool {
+    autoreleasepool(|_| {
+        // SAFETY: a class method and a getter, no arguments.
+        unsafe { IOBluetoothHostController::defaultController() }
+            .is_some_and(|c| unsafe { c.powerState() } == BluetoothHCIPowerState::ON)
+    })
+}
+
+/// A channel a client opened, with what feeds it.
+struct Live {
+    channel: Retained<IOBluetoothRFCOMMChannel>,
+    delegate: Retained<Delegate>,
+    to_send: std::sync::mpsc::Receiver<Vec<u8>>,
+}
+
+struct AcceptorIvars {
+    runtime: tokio::runtime::Handle,
+    incoming: UnboundedSender<(BoxIo, Peer)>,
+    live: RefCell<Vec<Live>>,
+    /// The core no longer takes connections.
+    app_gone: Cell<bool>,
+}
+
+define_class!(
+    // SAFETY: NSObject has no subclassing requirements, and Acceptor does
+    // not implement Drop.
+    #[unsafe(super(NSObject))]
+    #[name = "DeskRustRemoteBluetoothAcceptor"]
+    #[ivars = AcceptorIvars]
+    struct Acceptor;
+
+    impl Acceptor {
+        /// The selector given to registerForChannelOpenNotifications.
+        #[unsafe(method(channelOpened:channel:))]
+        fn channel_opened(&self, _notification: *mut AnyObject, channel: *mut IOBluetoothRFCOMMChannel) {
+            // SAFETY: IOBluetooth passes a live channel (or null);
+            // retaining it keeps it alive while we use it.
+            if let Some(channel) = unsafe { Retained::retain(channel) } {
+                self.accept(channel);
             }
         }
     }
-    delegate.ivars().received.borrow_mut().take();
+
+    unsafe impl NSObjectProtocol for Acceptor {}
+);
+
+impl Acceptor {
+    fn new(
+        runtime: tokio::runtime::Handle,
+        incoming: UnboundedSender<(BoxIo, Peer)>,
+    ) -> Retained<Self> {
+        let this = Self::alloc().set_ivars(AcceptorIvars {
+            runtime,
+            incoming,
+            live: RefCell::new(Vec::new()),
+            app_gone: Cell::new(false),
+        });
+        // SAFETY: NSObject's designated initializer on a fresh allocation.
+        unsafe { msg_send![super(this), init] }
+    }
+
+    /// Give a new channel its delegate at once, inside the notification,
+    /// so the client's first bytes (its TLS hello) find it.
+    fn accept(&self, channel: Retained<IOBluetoothRFCOMMChannel>) {
+        // SAFETY: getters on a live channel and its device.
+        let address = unsafe { channel.getDevice() }
+            .and_then(|d| unsafe { d.addressString() })
+            .and_then(|a| crate::normalize_address(&a.to_string()))
+            .unwrap_or_else(|| "bluetooth".to_owned());
+        let ivars = self.ivars();
+        let _entered = ivars.runtime.enter();
+        let (io, pipes) = crate::bridge::bridge();
+        let delegate = Delegate::new(pipes.received);
+        let target: &AnyObject = &delegate;
+        // SAFETY: the delegate is kept in `live` for as long as the channel.
+        let status = unsafe { channel.setDelegate(Some(target)) };
+        if status != 0 {
+            log::warn!("Bluetooth connection from {address}: cannot take it ({status:#x})");
+            // SAFETY: closing a channel we will not use.
+            unsafe { channel.closeChannel() };
+            return;
+        }
+        log::info!("Bluetooth connection from {address}");
+        ivars.live.borrow_mut().push(Live {
+            channel,
+            delegate,
+            to_send: pipes.to_send,
+        });
+        if ivars.incoming.send((io, Peer::Bluetooth(address))).is_err() {
+            ivars.app_gone.set(true);
+        }
+    }
+}
+
+/// A typed SDP data element: `{DataElementType, DataElementSize, DataElementValue}`.
+fn typed(kind: u8, size: u8, value: u32) -> Retained<NSDictionary<NSString, AnyObject>> {
+    let (kind, size, value) = (
+        NSNumber::new_u8(kind),
+        NSNumber::new_u8(size),
+        NSNumber::new_u32(value),
+    );
+    let (kind, size, value): (&AnyObject, &AnyObject, &AnyObject) = (&kind, &size, &value);
+    NSDictionary::from_slices(
+        &[
+            ns_string!("DataElementType"),
+            ns_string!("DataElementSize"),
+            ns_string!("DataElementValue"),
+        ],
+        &[kind, size, value],
+    )
+}
+
+fn list(items: &[&AnyObject]) -> Retained<NSArray<AnyObject>> {
+    NSArray::from_slice(items)
+}
+
+/// The service record, in IOBluetooth's dictionary format: our service
+/// UUID (and Serial Port), L2CAP + RFCOMM on a channel, public browsing,
+/// and a name.
+fn service_dictionary() -> Retained<NSDictionary<NSString, AnyObject>> {
+    let ours = NSData::with_bytes(&SERVICE_UUID_BYTES);
+    let serial_port = NSData::with_bytes(&[0x11, 0x01]);
+    let l2cap = NSData::with_bytes(&[0x01, 0x00]);
+    let rfcomm = NSData::with_bytes(&[0x00, 0x03]);
+    let public_browse = NSData::with_bytes(&[0x10, 0x02]);
+    // Type 1 is an unsigned integer; sizes are in bytes.
+    let channel = typed(1, 1, u32::from(PREFERRED_CHANNEL));
+    let (english, utf8, base) = (
+        typed(1, 2, 0x656e),
+        typed(1, 2, 0x006a),
+        typed(1, 2, 0x0100),
+    );
+    let name = NSString::from_str(crate::SERVICE_NAME);
+
+    let classes = list(&[&ours, &serial_port]);
+    let l2cap_part = list(&[&l2cap]);
+    let rfcomm_part = list(&[&rfcomm, &channel]);
+    let protocols = list(&[&l2cap_part, &rfcomm_part]);
+    let browse = list(&[&public_browse]);
+    let languages = list(&[&english, &utf8, &base]);
+    let values: [&AnyObject; 5] = [&classes, &protocols, &browse, &languages, &name];
+    NSDictionary::from_slices(
+        &[
+            ns_string!("0001 - ServiceClassIDList"),
+            ns_string!("0004 - ProtocolDescriptorList"),
+            ns_string!("0005 - BrowseGroupList*"),
+            ns_string!("0006 - LanguageBaseAttributeIDList*"),
+            ns_string!("0100 - ServiceName*"),
+        ],
+        &values,
+    )
+}
+
+/// Publish the service and wait for clients, moving the data of every
+/// channel they open, until `stop` is set, the core goes away or
+/// Bluetooth is turned off. Says on `ready` whether the service is up;
+/// sets `ended` when it is over.
+pub(crate) fn run_server(
+    incoming: UnboundedSender<(BoxIo, Peer)>,
+    runtime: tokio::runtime::Handle,
+    ready: tokio::sync::oneshot::Sender<io::Result<()>>,
+    stop: &Arc<AtomicBool>,
+    ended: &Arc<AtomicBool>,
+) {
+    let setup = autoreleasepool(|_| -> io::Result<_> {
+        if !powered() {
+            return Err(error(io::ErrorKind::NotConnected, "Bluetooth is off"));
+        }
+        let dict = service_dictionary();
+        // SAFETY: an NSDictionary<NSString, AnyObject> is an NSDictionary
+        // of objects.
+        let dict: Retained<NSDictionary> = unsafe { Retained::cast_unchecked(dict) };
+        // SAFETY: a dictionary in the format the method documents.
+        let record = unsafe {
+            IOBluetoothSDPServiceRecord::publishedServiceRecordWithDictionary(Some(&dict))
+        }
+        .ok_or_else(|| error(io::ErrorKind::Other, "cannot publish the Bluetooth service"))?;
+        let mut id: u8 = 0;
+        // SAFETY: `id` is a valid place for the channel number.
+        let status = unsafe { record.getRFCOMMChannelID(&mut id) };
+        if status != 0 {
+            // SAFETY: removing the record we just published.
+            unsafe { record.removeServiceRecord() };
+            return Err(failed(
+                "the published service has no RFCOMM channel",
+                status,
+            ));
+        }
+        let acceptor = Acceptor::new(runtime, incoming);
+        let target: &AnyObject = &acceptor;
+        // SAFETY: the acceptor answers channelOpened:channel: and lives
+        // until the notification is unregistered below.
+        let notification = unsafe {
+            IOBluetoothRFCOMMChannel::registerForChannelOpenNotifications_selector_withChannelID_direction(
+                Some(target),
+                Some(sel!(channelOpened:channel:)),
+                id,
+                IOBluetoothUserNotificationChannelDirection::Incoming,
+            )
+        };
+        let Some(notification) = notification else {
+            // SAFETY: removing the record we just published.
+            unsafe { record.removeServiceRecord() };
+            return Err(error(
+                io::ErrorKind::Other,
+                "cannot wait for Bluetooth clients",
+            ));
+        };
+        log::info!("accepting clients over Bluetooth on RFCOMM channel {id}");
+        Ok((record, acceptor, notification))
+    });
+    let (record, acceptor, notification) = match setup {
+        Ok(v) => v,
+        Err(e) => {
+            ended.store(true, Ordering::SeqCst);
+            let _ = ready.send(Err(e));
+            return;
+        }
+    };
+    let _ = ready.send(Ok(()));
+    let mut checked = Instant::now();
+    while !stop.load(Ordering::SeqCst) && !acceptor.ivars().app_gone.get() {
+        autoreleasepool(|_| run_slice(SLICE_SECONDS));
+        acceptor
+            .ivars()
+            .live
+            .borrow_mut()
+            .retain(|l| pump_once(&l.channel, &l.delegate, &l.to_send));
+        if checked.elapsed() >= POWER_CHECK {
+            checked = Instant::now();
+            if !powered() {
+                log::info!("Bluetooth was turned off: no more clients over it");
+                break;
+            }
+        }
+    }
+    autoreleasepool(|_| {
+        // SAFETY: unregistering our notification and removing our record,
+        // both still valid; closing channels we hold.
+        unsafe {
+            notification.unregister();
+            record.removeServiceRecord();
+        }
+        for l in acceptor.ivars().live.borrow_mut().drain(..) {
+            // SAFETY: as above.
+            unsafe { l.channel.closeChannel() };
+            l.delegate.ivars().received.borrow_mut().take();
+        }
+    });
+    ended.store(true, Ordering::SeqCst);
 }

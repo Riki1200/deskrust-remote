@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.1.11 — 2026-12-19
+
+See the other computer.
+
+- Two DeskRust Remotes tell each other about their computers when they
+  connect and every minute: system and version, desktop, screen size,
+  number of monitors, battery and how they are connected. Deskflow and
+  older versions ignore it and keep working as before.
+- **Activity** draws each connection: the two computers (a laptop or a
+  monitor, with the real screen shape), the link between them with its
+  kind (Wi-Fi, cable, Bluetooth, USB, VPN, same computer), the traffic
+  moving along it, latency and encryption; rings for what each side sends
+  and receives; the map of screens drawn as computers.
+- **Home** lists each connected computer with its system, resolution,
+  link, latency and battery; a click opens Activity.
+- **macOS can accept clients over Bluetooth** (server side). New, not yet
+  tried on a real Mac.
+- README: what has run on real computers so far. The IDE's `.idea` folder
+  is no longer part of the repository.
+
 ## v0.1.10 — 2026-12-19
 
 - Screens: a **Ctrl works as Command (Mac)** switch on each computer. With
