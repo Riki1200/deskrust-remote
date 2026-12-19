@@ -176,8 +176,9 @@ mod parse {
         for line in text.lines() {
             if let Some(p) = line.strip_prefix("Hardware Port: ") {
                 port = Some(p.trim());
-            } else if let Some(d) = line.strip_prefix("Device: ")
-                && d.trim() == device
+            } else if line
+                .strip_prefix("Device: ")
+                .is_some_and(|d| d.trim() == device)
             {
                 return port.map(str::to_owned);
             }

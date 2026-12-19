@@ -243,10 +243,8 @@ fn about_feed() -> tokio::sync::watch::Receiver<About> {
     let (tx, rx) = tokio::sync::watch::channel(About::default());
     tokio::spawn(async move {
         loop {
-            if let Ok(about) =
-                tokio::task::spawn_blocking(deskrust_platform::about::this_computer).await
-                && tx.send(about).is_err()
-            {
+            let read = tokio::task::spawn_blocking(deskrust_platform::about::this_computer).await;
+            if read.is_ok_and(|about| tx.send(about).is_err()) {
                 return;
             }
             tokio::time::sleep(ABOUT_EVERY).await;
@@ -340,6 +338,9 @@ impl<'n> Session<'n> {
         // server says it reads it.
         let mut about_tick = tokio::time::interval(ABOUT_EVERY);
         about_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        // Reading this computer can take a moment (a Mac runs `pmset`):
+        // when it is done, the server hears at once, not a minute later.
+        let mut fresh = self.about.clone();
         loop {
             let about_wanted = self.about_wanted;
             let deadline = self.deadline;
@@ -369,6 +370,12 @@ impl<'n> Session<'n> {
                     Ok(Flow::Continue)
                 }
                 _ = about_tick.tick(), if about_wanted => self.send_about(tx, screen.screen).await,
+                Ok(()) = async {
+                    match fresh.as_mut() {
+                        Some(r) => r.changed().await,
+                        None => std::future::pending().await,
+                    }
+                }, if about_wanted => self.send_about(tx, screen.screen).await,
                 () = std::future::ready(()), if sending => self.send_next_chunk(tx).await,
             };
             match flow {

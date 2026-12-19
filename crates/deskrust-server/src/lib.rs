@@ -87,10 +87,8 @@ fn about_feed() -> tokio::sync::watch::Receiver<About> {
     let (tx, rx) = tokio::sync::watch::channel(About::default());
     tokio::spawn(async move {
         loop {
-            if let Ok(about) =
-                tokio::task::spawn_blocking(deskrust_platform::about::this_computer).await
-                && tx.send(about).is_err()
-            {
+            let read = tokio::task::spawn_blocking(deskrust_platform::about::this_computer).await;
+            if read.is_ok_and(|about| tx.send(about).is_err()) {
                 return;
             }
             tokio::time::sleep(ABOUT_EVERY).await;
@@ -125,6 +123,23 @@ fn flow(c: deskrust_net::traffic::Counts) -> deskrust_ipc::Flow {
         keys: c.keys,
         clipboard: c.clipboard,
         other: c.other,
+    }
+}
+
+/// Our about for one client: this computer, the screen it shares and the
+/// link as seen from our side.
+fn our_about<S: ServerScreen>(server: &Server<S>, meta: &PeerMeta, about: &About) -> Message {
+    let me = server.primary_name().to_owned();
+    let shape = server.screen_shape(&me);
+    let mut ours = about.clone();
+    ours.link = meta.link;
+    ours.interface = meta.interface.clone();
+    ours.width = shape.width;
+    ours.height = shape.height;
+    ours.name = me;
+    Message::Unknown {
+        code: deskrust_protocol::about::ABOUT,
+        payload: ours.encode(),
     }
 }
 
@@ -236,7 +251,7 @@ pub async fn run_server_with<S: ServerScreen>(
     let mut stats_tick = tokio::time::interval(STATS_EVERY);
     stats_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let mut last_stats: Option<(deskrust_ipc::Stats, Instant)> = None;
-    let about = about_feed();
+    let mut about = about_feed();
 
     loop {
         let deadline = server.deadline();
@@ -306,18 +321,7 @@ pub async fn run_server_with<S: ServerScreen>(
                 FromClient::About(conn, theirs) => {
                     if let Some((_, meta)) = names.get(&conn).and_then(|n| peers.get_mut(n)) {
                         meta.about = Some(theirs);
-                        let me = server.primary_name().to_owned();
-                        let shape = server.screen_shape(&me);
-                        let mut ours = about.borrow().clone();
-                        ours.link = meta.link;
-                        ours.interface = meta.interface.clone();
-                        ours.width = shape.width;
-                        ours.height = shape.height;
-                        ours.name = me;
-                        let _ = meta.tx.send(Message::Unknown {
-                            code: deskrust_protocol::about::ABOUT,
-                            payload: ours.encode(),
-                        });
+                        let _ = meta.tx.send(our_about(&server, meta, &about.borrow()));
                     }
                 }
                 FromClient::Gone(conn) => {
@@ -335,6 +339,14 @@ pub async fn run_server_with<S: ServerScreen>(
                 }
             },
             () = sleep_until(deadline) => server.on_timer(Instant::now()),
+            // This computer was read again (the first time can take a
+            // moment): the DeskRust clients get the new picture.
+            Ok(()) = about.changed() => {
+                let now = about.borrow_and_update().clone();
+                for (_, meta) in peers.values().filter(|(_, m)| m.about.is_some()) {
+                    let _ = meta.tx.send(our_about(&server, meta, &now));
+                }
+            }
             _ = stats_tick.tick() => {
                 let stats = server_stats(&server, &peers, &about.borrow());
                 let due = last_stats.as_ref().is_none_or(|(s, at)| {
