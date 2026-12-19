@@ -711,3 +711,9 @@
 
 > Another copy is already sharing on this computer. Close the other window (look in the tray too), then press Start here.
 < Une autre copie partage déjà sur cet ordinateur. Fermez l'autre fenêtre (regardez aussi dans la zone de notification), puis appuyez sur Démarrer ici.
+
+> Ctrl works as Command (Mac)
+< Ctrl fait office de Commande (Mac)
+
+> For a Mac: Ctrl+C, Ctrl+V and other shortcuts work as Command+C, Command+V. The Super (Windows) key becomes Control.
+< Pour un Mac : Ctrl+C, Ctrl+V et les autres raccourcis fonctionnent comme Commande+C, Commande+V. La touche Super (Windows) devient Contrôle.

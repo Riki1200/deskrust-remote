@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.10 — 2026-12-19
+
+- Screens: a **Ctrl works as Command (Mac)** switch on each computer. With
+  it on, Ctrl+C, Ctrl+V and the other shortcuts typed on a Linux or Windows
+  keyboard work as Command+C, Command+V on that Mac; the Super (Windows)
+  key becomes Control. Before, only the Super key reached the Mac as
+  Command.
+
 ## v0.1.9 — 2026-12-19
 
 See what is going on.

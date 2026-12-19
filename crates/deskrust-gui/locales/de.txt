@@ -711,3 +711,9 @@
 
 > Another copy is already sharing on this computer. Close the other window (look in the tray too), then press Start here.
 < Eine andere Kopie teilt bereits auf diesem Computer. Schließe das andere Fenster (sieh auch im Infobereich nach) und drücke dann hier auf Starten.
+
+> Ctrl works as Command (Mac)
+< Strg wirkt als Befehlstaste (Mac)
+
+> For a Mac: Ctrl+C, Ctrl+V and other shortcuts work as Command+C, Command+V. The Super (Windows) key becomes Control.
+< Für einen Mac: Strg+C, Strg+V und andere Kurzbefehle wirken als Befehl+C, Befehl+V. Die Super-Taste (Windows) wird zu Control.

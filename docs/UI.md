@@ -55,7 +55,8 @@ The server's layout, drawn as a desk seen from above:
   to free places.
 
 Under the desk, the selected computer's card: name, aliases, modifier-key
-remapping, switch-from-corners and the half-duplex and X11 fixes. **Remove**
+remapping (with a **Ctrl works as Command (Mac)** switch, so Ctrl+C and
+Ctrl+V copy and paste on a Mac), switch-from-corners and the half-duplex and X11 fixes. **Remove**
 takes it out of the layout. **Hotkeys and options** holds the lines of the
 server's `options` section, checked with the core's own parser before
 saving; an external layout file can be used instead of the grid.

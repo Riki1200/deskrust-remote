@@ -27,7 +27,7 @@ eframe = { version = "0.32", default-features = false, features = [
     "wayland",
     "x11",
 ] }
-tokio = { version = "1", features = ["rt", "net", "io-util", "sync", "time", "macros"] }
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "net", "io-util", "sync", "time", "macros"] }
 log = { version = "0.4", features = ["std"] }
 # PNG for --screenshot (already used by eframe; pure Rust).
 image = { version = "0.25", default-features = false, features = ["png"] }
