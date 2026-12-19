@@ -535,8 +535,8 @@
 > Activity
 < Aktivität
 
-> Allow DeskRust Remote in System Settings → Privacy & Security → Accessibility. After an update, remove it from that list and add it again.
-< Erlaube DeskRust Remote unter Systemeinstellungen → Datenschutz & Sicherheit → Bedienungshilfen. Entferne es nach einem Update aus dieser Liste und füge es wieder hinzu.
+> Quit the app, run `tccutil reset Accessibility io.github.riki1200.deskrust-remote` in Terminal, open the app, allow it in System Settings → Privacy & Security → Accessibility, then quit and open it again.
+< Beende die App, führe `tccutil reset Accessibility io.github.riki1200.deskrust-remote` im Terminal aus, öffne die App, erlaube sie unter Systemeinstellungen → Datenschutz & Sicherheit → Bedienungshilfen, dann beende sie und öffne sie erneut.
 
 > Another copy of DeskRust Remote (or Deskflow) is running. Close it, or choose another port in Settings.
 < Eine andere Kopie von DeskRust Remote (oder Deskflow) läuft. Beende sie oder wähle in den Einstellungen einen anderen Port.

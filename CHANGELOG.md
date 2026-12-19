@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1.12 — 2026-12-19
+
+Find out why the mouse does not show on a Mac.
+
+- A Mac client notices when macOS ignores the mouse moves it posts (the
+  Accessibility permission missing, or left over from an older version)
+  and says so in the Log, with the `tccutil` command that resets it.
+- Clients write in the Log where the server's mouse came in, so the Log
+  tells "the mouse never arrives" apart from "it arrives but does not
+  move".
+
 ## v0.1.11 — 2026-12-19
 
 See the other computer.

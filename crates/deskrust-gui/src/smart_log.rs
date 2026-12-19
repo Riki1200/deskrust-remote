@@ -102,7 +102,7 @@ const RULES: &[Rule] = &[
     Rule {
         needles: &["accessibility"],
         title: "macOS has not given the permission to control this Mac",
-        advice: "Allow DeskRust Remote in System Settings → Privacy & Security → Accessibility. After an update, remove it from that list and add it again.",
+        advice: "Quit the app, run `tccutil reset Accessibility io.github.riki1200.deskrust-remote` in Terminal, open the app, allow it in System Settings → Privacy & Security → Accessibility, then quit and open it again.",
     },
     Rule {
         needles: &["is dead", "not responding"],

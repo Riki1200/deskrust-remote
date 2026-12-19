@@ -480,6 +480,7 @@ impl<'n> Session<'n> {
                     (true, Some(pos)) => pos,
                     _ => (i32::from(x), i32::from(y)),
                 };
+                log::info!("the server's mouse came in at {x},{y}");
                 screen.mouse_move(x, y);
                 screen.enter(u32::from(mask));
             }

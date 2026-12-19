@@ -182,6 +182,7 @@ pub struct MacScreen {
     wheel_rest: (i32, i32),
     ours: Arc<AtomicIsize>,
     watcher: Option<Watcher>,
+    moves: crate::move_check::MoveCheck,
 }
 
 impl MacScreen {
@@ -208,6 +209,7 @@ impl MacScreen {
             wheel_rest: (0, 0),
             ours: Arc::new(AtomicIsize::new(-1)),
             watcher: None,
+            moves: crate::move_check::MoveCheck::default(),
         })
     }
 
@@ -259,6 +261,7 @@ impl ClientScreen for MacScreen {
     fn enter(&mut self, _mask: ModifierMask) {}
 
     fn leave(&mut self) {
+        self.moves.reset();
         self.release_all();
     }
 
@@ -358,6 +361,22 @@ impl ClientScreen for MacScreen {
     }
 
     fn mouse_move(&mut self, x: i32, y: i32) {
+        use crate::move_check::Verdict;
+        match self
+            .moves
+            .moving(sys::cursor_pos(), (x, y), sys::desktop_bounds())
+        {
+            Verdict::Ignored => log::warn!(
+                "macOS is ignoring the mouse moves from the server: the cursor stays where it \
+                 was. The Accessibility permission is missing or belongs to an older version. \
+                 Quit DeskRust Remote, run `tccutil reset Accessibility \
+                 io.github.riki1200.deskrust-remote` in Terminal, open the app again, allow it \
+                 in System Settings > Privacy & Security > Accessibility, then quit and open \
+                 it once more."
+            ),
+            Verdict::Working => log::info!("macOS moves the mouse again"),
+            Verdict::Quiet => {}
+        }
         let (kind, b) = match self.held_button() {
             Some(b) => (sys::MouseKind::Dragged, b),
             None => (sys::MouseKind::Moved, 0),

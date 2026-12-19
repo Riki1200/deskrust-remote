@@ -19,6 +19,7 @@ pub mod layouts;
 pub mod mac_keys;
 #[cfg(target_os = "macos")]
 pub mod macos;
+pub mod move_check;
 #[cfg(windows)]
 pub mod mswin;
 mod recording;
