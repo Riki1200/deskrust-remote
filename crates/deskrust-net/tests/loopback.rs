@@ -380,3 +380,53 @@ async fn tls_and_trust_over_any_stream() {
     assert_eq!(server.peer_fingerprint(), Some(&client_id.fingerprint()));
     talk(client, server).await;
 }
+
+#[tokio::test]
+async fn either_list_is_enough_and_strangers_stay_out() {
+    let dir = TempDir::new();
+    let (host_id, viewer_id) = (identity(), identity());
+    // The host knows the viewer as a server, the viewer knows the host as
+    // a client: each is in one of the other's lists.
+    trust(&dir.path("host-trusted-servers"), &viewer_id);
+    trust(&dir.path("viewer-trusted-clients"), &host_id);
+    let lists = |prefix: &str| {
+        vec![
+            dir.path(&format!("{prefix}-trusted-clients")),
+            dir.path(&format!("{prefix}-trusted-servers")),
+        ]
+    };
+    let (viewer, host) = pair(
+        ServerSecurity::PeerAuthAny {
+            identity: host_id.clone(),
+            trusted: lists("host"),
+        },
+        ClientSecurity::TlsAny {
+            identity: viewer_id.clone(),
+            trusted: lists("viewer"),
+        },
+    )
+    .await;
+    let (viewer, host) = (viewer.unwrap(), host.unwrap());
+    assert_eq!(viewer.peer_fingerprint(), Some(&host_id.fingerprint()));
+    assert_eq!(host.peer_fingerprint(), Some(&viewer_id.fingerprint()));
+    talk(viewer, host).await;
+
+    let stranger = identity();
+    let (_viewer, host) = pair(
+        ServerSecurity::PeerAuthAny {
+            identity: host_id.clone(),
+            trusted: lists("host"),
+        },
+        ClientSecurity::TlsAny {
+            identity: stranger.clone(),
+            trusted: lists("viewer"),
+        },
+    )
+    .await;
+    match host {
+        Err(NetError::UntrustedPeer { fingerprint }) => {
+            assert_eq!(fingerprint, stranger.fingerprint());
+        }
+        other => panic!("expected UntrustedPeer, got {other:?}"),
+    }
+}

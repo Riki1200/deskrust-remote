@@ -387,6 +387,20 @@ pub struct ClientSettings {
     pub mac_modifiers: String,
 }
 
+/// The port a computer listens on for remote control unless set.
+pub const DEFAULT_REMOTE_PORT: u16 = 24802;
+
+/// `[remote]` settings (Rust only): letting a trusted computer see this
+/// screen and control it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemoteSettings {
+    /// Off unless the user turns it on.
+    pub allow_control: bool,
+    pub port: u16,
+    /// The last computer this one looked at, to offer it again.
+    pub last_address: String,
+}
+
 /// `[bluetooth]` settings (Rust only): the fallback when the network does
 /// not reach the other computer. The network always comes first.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -711,6 +725,18 @@ impl Settings {
         }
     }
 
+    pub fn remote(&self) -> RemoteSettings {
+        let port = u16::try_from(self.int_or("remote/port", i64::from(DEFAULT_REMOTE_PORT)))
+            .ok()
+            .filter(|p| *p != 0)
+            .unwrap_or(DEFAULT_REMOTE_PORT);
+        RemoteSettings {
+            allow_control: self.bool_or("remote/allowControl", false),
+            port,
+            last_address: self.string_or("remote/lastAddress", ""),
+        }
+    }
+
     /// `<settings dir>/tls`, as C++ `Settings::tlsDir`.
     pub fn tls_dir(&self) -> PathBuf {
         self.settings_dir().unwrap_or_default().join("tls")
@@ -939,10 +965,27 @@ clipboardSize=5
 ";
 
     #[test]
+    fn remote_control_settings() {
+        let s = Settings::parse("[remote]\nallowControl=true\nport=25000\nlastAddress=10.0.0.9\n");
+        let r = s.remote();
+        assert!(r.allow_control);
+        assert_eq!((r.port, r.last_address.as_str()), (25000, "10.0.0.9"));
+        for bad in ["0", "70000", "x"] {
+            let s = Settings::parse(&format!("[remote]\nport={bad}\n"));
+            assert_eq!(s.remote().port, DEFAULT_REMOTE_PORT, "port={bad}");
+        }
+    }
+
+    #[test]
     fn defaults_when_empty() {
         let s = Settings::parse("");
         assert_eq!(s.core().port, 24800);
         assert!(!s.bluetooth().enabled, "Bluetooth is off unless asked for");
+        assert!(
+            !s.remote().allow_control,
+            "remote control is off unless asked for"
+        );
+        assert_eq!(s.remote().port, DEFAULT_REMOTE_PORT);
         assert!(s.core().use_hooks);
         let server = s.server();
         assert!(server.enable_clipboard && server.win32_keep_foreground);

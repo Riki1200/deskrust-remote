@@ -50,6 +50,9 @@ pub(crate) struct Form {
     language_sync: bool,
     own_layout: bool,
     mac_modifiers: String,
+
+    allow_remote: bool,
+    remote_port: u16,
 }
 
 fn str_or(settings: &Settings, key: &str, default: &str) -> String {
@@ -105,6 +108,8 @@ impl Form {
             language_sync: client.language_sync,
             own_layout: client.own_keyboard_layout,
             mac_modifiers: client.mac_modifiers.clone(),
+            allow_remote: settings.remote().allow_control,
+            remote_port: settings.remote().port,
         }
     }
 
@@ -142,6 +147,8 @@ impl Form {
         ed.set("client/languageSync", self.language_sync);
         ed.set("client/ownKeyboardLayout", self.own_layout);
         ed.set("client/macModifiers", self.mac_modifiers.as_str());
+        ed.set("remote/allowControl", self.allow_remote);
+        ed.set("remote/port", self.remote_port);
     }
 }
 
@@ -274,6 +281,9 @@ impl SettingsPage {
                 }
             });
         });
+
+        ui.add_space(8.0);
+        theme::card(ui, |ui| remote_card(ui, f));
 
         ui.add_space(8.0);
         let two_cards = |cols: &mut [egui::Ui], f: &mut Form| {
@@ -422,6 +432,32 @@ impl SettingsPage {
 
 /// This Mac's own keyboard choices, set here and not on the server.
 /// How this computer types the server's keys: set here, on each computer.
+fn remote_card(ui: &mut egui::Ui, f: &mut Form) {
+    theme::card_title(ui, tr("Remote control"), None);
+    ui.add_enabled(
+        f.tls,
+        egui::Checkbox::new(
+            &mut f.allow_remote,
+            tr("Let trusted computers see and control this one"),
+        ),
+    );
+    hint(
+        ui,
+        if f.tls {
+            tr(
+                "Only computers this one already trusts can connect. While one is viewing, a notice with a Stop button shows here. Off unless you turn it on.",
+            )
+        } else {
+            tr("Needs encrypted connections (TLS).")
+        },
+    );
+    ui.add_enabled_ui(f.allow_remote && f.tls, |ui| {
+        theme::field_row(ui, tr("Port"), |ui| {
+            ui.add(egui::DragValue::new(&mut f.remote_port).range(1..=65535));
+        });
+    });
+}
+
 fn keyboard_section(ui: &mut egui::Ui, f: &mut Form) {
     let p = theme::pal(ui);
     ui.add_space(10.0);

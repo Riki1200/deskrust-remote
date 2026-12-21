@@ -16,7 +16,7 @@ use rustls::pki_types::ServerName;
 use std::fmt;
 use std::io;
 use std::net::SocketAddr;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
@@ -90,6 +90,12 @@ pub enum ClientSecurity {
         /// `tls/trusted-servers`.
         trusted_servers: PathBuf,
     },
+    /// TLS, the server must be listed in any of these files (remote
+    /// control trusts a computer known either way).
+    TlsAny {
+        identity: Arc<Identity>,
+        trusted: Vec<PathBuf>,
+    },
 }
 
 /// Server-side security (C++ `SecurityLevel`).
@@ -105,6 +111,12 @@ pub enum ServerSecurity {
         identity: Arc<Identity>,
         /// `tls/trusted-clients`.
         trusted_clients: PathBuf,
+    },
+    /// TLS, clients must present a certificate listed in any of these
+    /// files.
+    PeerAuthAny {
+        identity: Arc<Identity>,
+        trusted: Vec<PathBuf>,
     },
 }
 
@@ -242,27 +254,35 @@ impl AsyncWrite for Stream {
 ///
 /// The C++ also fails on a blank file, so once the last trusted computer is
 /// forgotten it never asks about a new one again; here it asks.
-fn check_trusted(cert: Option<&[u8]>, path: &Path) -> Result<Fingerprint, NetError> {
+/// The peer's fingerprint when one of the `lists` trusts it. A list that
+/// cannot be read fails only when no other list trusts the peer.
+fn check_trusted_any(cert: Option<&[u8]>, lists: &[PathBuf]) -> Result<Fingerprint, NetError> {
     let cert = cert.ok_or(NetError::NoPeerCertificate)?;
     let fingerprint = Fingerprint::sha256_of(cert);
-    let store_error = |reason: String| NetError::TrustStore {
-        path: path.to_path_buf(),
-        reason,
-    };
-    let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(e) => return Err(store_error(e.to_string())),
-    };
-    let db = FingerprintDb::parse(&text);
-    if db.is_empty() && !text.trim().is_empty() {
-        return Err(store_error("no valid fingerprint in file".into()));
+    let mut store_error = None;
+    for path in lists {
+        let error = |reason: String| NetError::TrustStore {
+            path: path.clone(),
+            reason,
+        };
+        let text = match std::fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => {
+                store_error.get_or_insert(error(e.to_string()));
+                continue;
+            }
+        };
+        let db = FingerprintDb::parse(&text);
+        if db.is_empty() && !text.trim().is_empty() {
+            store_error.get_or_insert(error("no valid fingerprint in file".into()));
+            continue;
+        }
+        if db.is_trusted(&fingerprint) {
+            return Ok(fingerprint);
+        }
     }
-    if db.is_trusted(&fingerprint) {
-        Ok(fingerprint)
-    } else {
-        Err(NetError::UntrustedPeer { fingerprint })
-    }
+    Err(store_error.unwrap_or(NetError::UntrustedPeer { fingerprint }))
 }
 
 fn server_name(host: &str) -> ServerName<'static> {
@@ -325,16 +345,20 @@ async fn secure_client(
 ) -> Result<Connection, NetError> {
     match security {
         ClientSecurity::PlainText => Ok(Connection::new(Stream::Plain(io), peer, local, None)),
-        ClientSecurity::Tls {
-            identity,
-            trusted_servers,
-        } => {
+        ClientSecurity::Tls { identity, .. } | ClientSecurity::TlsAny { identity, .. } => {
+            let lists: &[PathBuf] = match security {
+                ClientSecurity::Tls {
+                    trusted_servers, ..
+                } => std::slice::from_ref(trusted_servers),
+                ClientSecurity::TlsAny { trusted, .. } => trusted,
+                ClientSecurity::PlainText => &[],
+            };
             let config = Arc::new(tls::client_config(identity)?);
             let tls = TlsConnector::from(config)
                 .connect(server_name(host), io)
                 .await?;
             let cert = tls.get_ref().1.peer_certificates().and_then(|c| c.first());
-            let fp = check_trusted(cert.map(|c| c.as_ref()), trusted_servers)?;
+            let fp = check_trusted_any(cert.map(|c| c.as_ref()), lists)?;
             Ok(Connection::new(
                 Stream::Client(Box::new(tls)),
                 peer,
@@ -348,7 +372,9 @@ async fn secure_client(
 /// A listening socket.
 pub struct Listener {
     tcp: TcpListener,
-    tls: Option<(TlsAcceptor, Option<PathBuf>)>,
+    /// The acceptor and the trust lists clients must be in (none: any
+    /// client).
+    tls: Option<(TlsAcceptor, Vec<PathBuf>)>,
 }
 
 impl fmt::Debug for Listener {
@@ -356,10 +382,7 @@ impl fmt::Debug for Listener {
         f.debug_struct("Listener")
             .field("local_addr", &self.tcp.local_addr().ok())
             .field("tls", &self.tls.is_some())
-            .field(
-                "trusted_clients",
-                &self.tls.as_ref().and_then(|t| t.1.as_ref()),
-            )
+            .field("trusted_clients", &self.tls.as_ref().map(|t| &t.1))
             .finish()
     }
 }
@@ -371,7 +394,7 @@ pub struct Incoming {
     io: BoxIo,
     peer: Peer,
     local: Option<SocketAddr>,
-    tls: Option<(TlsAcceptor, Option<PathBuf>)>,
+    tls: Option<(TlsAcceptor, Vec<PathBuf>)>,
 }
 
 impl fmt::Debug for Incoming {
@@ -394,14 +417,18 @@ impl Listener {
             ServerSecurity::PlainText => None,
             ServerSecurity::Encrypted { identity } => Some((
                 TlsAcceptor::from(Arc::new(tls::server_config(identity, false)?)),
-                None,
+                Vec::new(),
             )),
             ServerSecurity::PeerAuth {
                 identity,
                 trusted_clients,
             } => Some((
                 TlsAcceptor::from(Arc::new(tls::server_config(identity, true)?)),
-                Some(trusted_clients.clone()),
+                vec![trusted_clients.clone()],
+            )),
+            ServerSecurity::PeerAuthAny { identity, trusted } => Some((
+                TlsAcceptor::from(Arc::new(tls::server_config(identity, true)?)),
+                trusted.clone(),
             )),
         };
         Ok(Self {
@@ -464,12 +491,11 @@ impl Incoming {
         };
         with_timeout(timeout, async {
             let tls = acceptor.accept(self.io).await?;
-            let fp = match &trusted {
-                Some(path) => {
-                    let cert = tls.get_ref().1.peer_certificates().and_then(|c| c.first());
-                    Some(check_trusted(cert.map(|c| c.as_ref()), path)?)
-                }
-                None => None,
+            let fp = if trusted.is_empty() {
+                None
+            } else {
+                let cert = tls.get_ref().1.peer_certificates().and_then(|c| c.first());
+                Some(check_trusted_any(cert.map(|c| c.as_ref()), &trusted)?)
             };
             Ok(Connection::new(
                 Stream::Server(Box::new(tls)),

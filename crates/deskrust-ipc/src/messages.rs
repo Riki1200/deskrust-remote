@@ -175,6 +175,9 @@ pub enum CoreEvent {
     UnrecognisedClient(String),
     /// Server side: names of the connected computers.
     ConnectedClients(Vec<String>),
+    /// Names of the computers seeing and controlling this screen now; empty
+    /// when nobody is (Rust core only).
+    RemoteViewers(Vec<String>),
     /// The activity page's picture, about twice a second (Rust core only).
     Stats(Box<crate::Stats>),
     /// The core is shutting down.
@@ -201,6 +204,7 @@ impl CoreEvent {
             Self::SecureSocket(v) => Line::with_args("secureSocket", v.as_str()),
             Self::UnrecognisedClient(n) => Line::with_args("unrecognisedClient", n.as_str()),
             Self::ConnectedClients(names) => Line::with_args("connectedClients", names.join(",")),
+            Self::RemoteViewers(names) => Line::with_args("remoteViewers", names.join(",")),
             Self::Stats(s) => Line::with_args("stats", s.encode()),
             Self::Bye => Line::new("bye"),
             Self::Other(line) => line.clone(),
@@ -235,6 +239,11 @@ impl CoreEvent {
             "unrecognisedClient" => Some(Self::UnrecognisedClient(args.to_owned())),
             "stats" => Some(Self::Stats(Box::new(crate::Stats::decode(args)))),
             "connectedClients" => Some(Self::ConnectedClients(if args.is_empty() {
+                Vec::new()
+            } else {
+                args.split(',').map(str::to_owned).collect()
+            })),
+            "remoteViewers" => Some(Self::RemoteViewers(if args.is_empty() {
                 Vec::new()
             } else {
                 args.split(',').map(str::to_owned).collect()
@@ -344,6 +353,8 @@ mod tests {
             CoreEvent::UnrecognisedClient("laptop".into()),
             CoreEvent::ConnectedClients(vec!["a".into(), "b".into()]),
             CoreEvent::ConnectedClients(vec![]),
+            CoreEvent::RemoteViewers(vec!["mac".into()]),
+            CoreEvent::RemoteViewers(vec![]),
             CoreEvent::Bye,
         ];
         for event in events {

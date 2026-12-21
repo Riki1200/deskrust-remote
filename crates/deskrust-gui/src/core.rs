@@ -232,6 +232,13 @@ impl CoreProcess {
         });
     }
 
+    /// Send a command to the running core.
+    pub(crate) fn send(&self, line: Line) {
+        if let Some(run) = &self.running {
+            let _ = run.to_ipc.send(line);
+        }
+    }
+
     /// The window saw the process end: forget it.
     pub(crate) fn exited(&mut self) {
         self.running = None;

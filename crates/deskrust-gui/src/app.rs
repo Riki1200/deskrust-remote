@@ -33,6 +33,7 @@ pub(crate) enum StartPage {
     Screens,
     Settings,
     Log,
+    Remote,
 }
 
 /// Command-line options.
@@ -44,6 +45,8 @@ pub(crate) struct Options {
     pub(crate) screenshot_delay: f32,
     /// Scroll the page this far before the screenshot.
     pub(crate) screenshot_scroll: f32,
+    /// Open the remote control page and look at this computer.
+    pub(crate) view: Option<String>,
 }
 
 impl Default for Options {
@@ -54,6 +57,7 @@ impl Default for Options {
             screenshot: None,
             screenshot_delay: 3.0,
             screenshot_scroll: 0.0,
+            view: None,
         }
     }
 }
@@ -103,6 +107,7 @@ enum Page {
     Layout(Box<LayoutEditor>),
     Settings(Box<SettingsPage>),
     Log,
+    Remote,
 }
 
 /// A button pressed on the home page.
@@ -128,6 +133,7 @@ enum Nav {
     Screens,
     Settings,
     Log,
+    Remote,
 }
 
 #[derive(Debug)]
@@ -178,6 +184,9 @@ pub(crate) struct App {
     logo: egui::TextureHandle,
     /// When the window opened, for [`INPUT_GUARD`].
     opened_at: std::time::Instant,
+    remote_view: crate::remote_view::RemoteView,
+    /// Computers seeing and controlling this one now.
+    remote_viewers: Vec<String>,
 }
 
 impl std::fmt::Debug for App {
@@ -221,6 +230,8 @@ impl App {
         opts: Options,
     ) -> Self {
         let settings = load_settings(&settings_path);
+        let remote_view =
+            crate::remote_view::RemoteView::new(&settings, &settings.client().remote_host);
         theme::install(&cc.egui_ctx);
         let logo = cc.egui_ctx.load_texture(
             "logo",
@@ -293,6 +304,8 @@ impl App {
             }),
             logo,
             opened_at: std::time::Instant::now(),
+            remote_view,
+            remote_viewers: Vec::new(),
         };
         if let Some(from) = imported {
             app.push_log(format!(
@@ -311,6 +324,10 @@ impl App {
         if autostart && has_mode {
             app.start();
         }
+        if let Some(address) = &opts.view {
+            let settings = app.settings.clone();
+            app.remote_view.open(&cc.egui_ctx, &settings, address);
+        }
         match opts.page {
             StartPage::Main => {}
             StartPage::Activity => app.page = Page::Activity,
@@ -319,6 +336,7 @@ impl App {
                 app.page = Page::Settings(Box::new(SettingsPage::new(&app.settings)));
             }
             StartPage::Log => app.page = Page::Log,
+            StartPage::Remote => app.page = Page::Remote,
         }
         app
     }
@@ -534,6 +552,7 @@ impl App {
             CoreEvent::SecureSocket(v) => self.status.tls = Some(v),
             CoreEvent::Transport(t) => self.status.transport = Some(t),
             CoreEvent::ConnectedClients(names) => self.status.clients = names,
+            CoreEvent::RemoteViewers(names) => self.remote_viewers = names,
             CoreEvent::ConnectionRefused(reason) => {
                 let why = match reason {
                     ConnectionRefusal::IncompatibleVersion => tr("the versions are not compatible"),
@@ -765,6 +784,39 @@ impl App {
             }
         }
         parts.join("  ·  ")
+    }
+
+    /// Someone is seeing and controlling this computer: say who, on every
+    /// page, with a way to stop it.
+    fn remote_banner(&mut self, ui: &mut egui::Ui) {
+        if self.remote_viewers.is_empty() || !self.core.is_running() {
+            return;
+        }
+        let text = format!(
+            "{} {}",
+            self.remote_viewers.join(", "),
+            tr("is seeing and controlling this computer")
+        );
+        let p = theme::pal(ui);
+        let mut stop = false;
+        egui::Frame::new()
+            .fill(p.danger.gamma_multiply(0.14))
+            .stroke(egui::Stroke::new(1.0_f32, p.danger.gamma_multiply(0.6)))
+            .corner_radius(egui::CornerRadius::same(12))
+            .inner_margin(egui::Margin::symmetric(14, 10))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(egui::RichText::new("🖥").color(p.danger).size(16.0));
+                    ui.label(egui::RichText::new(text).color(p.text).strong());
+                    stop = theme::danger_button(ui, &format!("■  {}", tr("Stop"))).clicked();
+                });
+            });
+        ui.add_space(8.0);
+        if stop {
+            self.core.send(deskrust_ipc::Line::new("stopRemote"));
+            self.remote_viewers.clear();
+        }
     }
 
     fn banners(&mut self, ui: &mut egui::Ui) {
@@ -1287,6 +1339,7 @@ impl App {
             Page::Layout(_) => Nav::Screens,
             Page::Settings(_) => Nav::Settings,
             Page::Log => Nav::Log,
+            Page::Remote => Nav::Remote,
         }
     }
 
@@ -1303,6 +1356,7 @@ impl App {
             }
             Nav::Settings => Page::Settings(Box::new(SettingsPage::new(&self.settings))),
             Nav::Log => Page::Log,
+            Nav::Remote => Page::Remote,
         };
     }
 
@@ -1314,6 +1368,7 @@ impl App {
         if self.mode == Mode::Server {
             items.push((Nav::Screens, "⊞", tr("Screens")));
         }
+        items.push((Nav::Remote, "🖥", tr("Remote control")));
         items.push((Nav::Settings, "⚙", tr("Settings")));
         items.push((Nav::Log, "☰", tr("Log")));
         items
@@ -1491,6 +1546,7 @@ impl eframe::App for App {
             NavLayout::Bars
         };
         self.navigation(ctx, layout);
+        self.remote_view.poll(ctx);
         let p = theme::palette(ctx.style().visuals.dark_mode);
         let margin = if layout == NavLayout::Bars { 14 } else { 28 };
         egui::CentralPanel::default()
@@ -1500,6 +1556,14 @@ impl eframe::App for App {
                     .inner_margin(egui::Margin::symmetric(margin, 20)),
             )
             .show(ctx, |ui| {
+                self.remote_banner(ui);
+                if matches!(self.page, Page::Remote) {
+                    // The other screen takes all the room there is.
+                    self.banners(ui);
+                    let settings = self.settings.clone();
+                    self.remote_view.ui(ui, &settings);
+                    return;
+                }
                 let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]);
                 if let Some(s) = self.screenshot.as_ref().filter(|s| s.scroll > 0.0) {
                     area = area.vertical_scroll_offset(s.scroll);
@@ -1513,6 +1577,7 @@ impl eframe::App for App {
                         Page::Layout(_) => tr("Screens"),
                         Page::Settings(_) => tr("Settings"),
                         Page::Log => tr("Log"),
+                        Page::Remote => tr("Remote control"),
                     };
                     ui.heading(title);
                     ui.add_space(6.0);
@@ -1529,6 +1594,7 @@ impl eframe::App for App {
                             self.log_view.ui(ui, &mut self.log);
                             Page::Log
                         }
+                        Page::Remote => Page::Remote,
                         Page::Activity => {
                             let layout = (self.mode == Mode::Server).then(|| {
                                 deskrust_config::Layout::load(

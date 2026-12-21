@@ -4,6 +4,7 @@
 
 mod args;
 mod logger;
+mod remote;
 mod screens;
 
 use args::{Command, Mode};
@@ -130,8 +131,17 @@ async fn run(mode: Mode, settings: Settings, new_instance: bool, dry_run: bool) 
         None => deskrust_client::no_notifier(),
     };
 
+    let remote_host = Arc::new(remote::RemoteHost::default());
+    let remote_task = tokio::spawn(remote::run(
+        settings.clone(),
+        dry_run,
+        Arc::clone(&notify),
+        Arc::clone(&remote_host),
+    ));
+
     let stop_requested = {
         let ipc = ipc.clone();
+        let remote_host = Arc::clone(&remote_host);
         async move {
             let Some(requests) = requests.as_mut() else {
                 return std::future::pending().await;
@@ -143,6 +153,14 @@ async fn run(mode: Mode, settings: Settings, new_instance: bool, dry_run: bool) 
                         ipc.send_to(req.client, &reply::ok());
                     }
                     return;
+                }
+                if req.line.command == "stopRemote" {
+                    log::info!("remote control: the GUI asked to stop the viewer");
+                    remote_host.stop_viewing();
+                    if let Some(ipc) = &ipc {
+                        ipc.send_to(req.client, &reply::ok());
+                    }
+                    continue;
                 }
                 log::warn!("core ipc server got unknown command: {}", req.line.command);
             }
@@ -165,6 +183,7 @@ async fn run(mode: Mode, settings: Settings, new_instance: bool, dry_run: bool) 
             0
         }
     };
+    remote_task.abort();
     notify(CoreEvent::Bye);
     // Let the bye reach the GUI before the socket closes.
     tokio::time::sleep(Duration::from_millis(100)).await;

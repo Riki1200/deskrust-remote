@@ -72,6 +72,7 @@ mod tests {
             include_str!("bluetooth.rs"),
             include_str!("permissions.rs"),
             include_str!("layout_editor.rs"),
+            include_str!("remote_view.rs"),
             include_str!("settings_page.rs"),
             include_str!("smart_log.rs"),
             include_str!("tray.rs"),

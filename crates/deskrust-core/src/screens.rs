@@ -42,15 +42,10 @@ pub(crate) fn detect() -> Session {
     }
 }
 
-/// Open the client screen for this session.
-///
-/// # Errors
-/// A message for the log.
-#[allow(clippy::unused_async)] // async only with the Wayland backend
 /// `DESKRUST_DRY_RUN_MONITORS=1512x982,1920x1080`: the dry-run client
 /// pretends to have these monitors side by side (for screenshots of a
 /// multi-monitor computer).
-fn dry_run_monitors() -> Vec<(i32, i32)> {
+pub(crate) fn dry_run_monitors() -> Vec<(i32, i32)> {
     parse_sizes(&std::env::var("DESKRUST_DRY_RUN_MONITORS").unwrap_or_default())
 }
 
@@ -65,6 +60,11 @@ fn parse_sizes(text: &str) -> Vec<(i32, i32)> {
         .collect()
 }
 
+/// Open the client screen for this session.
+///
+/// # Errors
+/// A message for the log.
+#[allow(clippy::unused_async)] // async only with the Wayland backend
 pub(crate) async fn open_client_screen(
     settings: &Settings,
     events: ScreenEvents,

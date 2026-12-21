@@ -825,3 +825,54 @@
 
 > Ctrl+C, Ctrl+V and the other shortcuts work as ⌘C, ⌘V; the Windows key works as Control.
 < Strg+C, Strg+V und die anderen Kurzbefehle wirken wie ⌘C, ⌘V; die Windows-Taste wirkt als Control.
+
+> Click the picture to use the keyboard there
+< Klicken Sie auf das Bild, um die Tastatur dort zu verwenden
+
+> Computer
+< Computer
+
+> Connect
+< Verbinden
+
+> Connecting to
+< Verbinde mit
+
+> Disconnect
+< Trennen
+
+> Let trusted computers see and control this one
+< Vertrauenswürdigen Computern erlauben, diesen zu sehen und zu steuern
+
+> Name or IP address
+< Name oder IP-Adresse
+
+> Needs encrypted connections (TLS).
+< Erfordert verschlüsselte Verbindungen (TLS).
+
+> On the other computer, turn on Settings → Remote control → "Let trusted computers see and control this one". The two computers must already trust each other (connected once).
+< Schalten Sie auf dem anderen Computer Einstellungen → Fernsteuerung → „Vertrauenswürdigen Computern erlauben, diesen zu sehen und zu steuern“ ein. Die beiden Computer müssen einander bereits vertrauen (einmal verbunden).
+
+> Only computers this one already trusts can connect. While one is viewing, a notice with a Stop button shows here. Off unless you turn it on.
+< Nur Computer, denen dieser bereits vertraut, können sich verbinden. Während einer zusieht, erscheint hier ein Hinweis mit einer Stopp-Schaltfläche. Aus, solange Sie es nicht einschalten.
+
+> Remote control
+< Fernsteuerung
+
+> Remote control needs encrypted connections (TLS).
+< Die Fernsteuerung erfordert verschlüsselte Verbindungen (TLS).
+
+> See another computer's screen and use it with this mouse and keyboard.
+< Sehen Sie den Bildschirm eines anderen Computers und bedienen Sie ihn mit dieser Maus und Tastatur.
+
+> The other screen is too large to show here
+< Der andere Bildschirm ist zu groß, um ihn hier anzuzeigen
+
+> Type the other computer's address.
+< Geben Sie die Adresse des anderen Computers ein.
+
+> Viewing
+< Ansicht von
+
+> is seeing and controlling this computer
+< sieht und steuert diesen Computer

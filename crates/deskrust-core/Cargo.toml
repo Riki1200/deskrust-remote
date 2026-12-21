@@ -19,6 +19,7 @@ deskrust-platform = { path = "../deskrust-platform" }
 deskrust-client = { path = "../deskrust-client" }
 deskrust-server = { path = "../deskrust-server" }
 deskrust-bluetooth = { path = "../deskrust-bluetooth" }
+deskrust-share = { path = "../deskrust-share" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "sync", "time"] }
 log = { version = "0.4", features = ["std"] }
 

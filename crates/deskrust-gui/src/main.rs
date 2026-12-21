@@ -14,6 +14,7 @@ mod i18n;
 mod layout_editor;
 mod permissions;
 mod qr;
+mod remote_view;
 mod settings_page;
 mod smart_log;
 mod theme;
@@ -36,7 +37,9 @@ Options:
   -v, --version          Display version information
   -s, --settings <file>  Use this settings file instead of the default
   --dry-run              Start the core with --dry-run (it touches no input)
-  --show <page>          Open on a page: main, activity, screens, settings or log
+  --show <page>          Open on a page: main, activity, screens, remote,
+                         settings or log
+  --view <address>       Open the remote control page and look at this computer
   --screenshot <file>    Save a PNG of the window after a few seconds, then
                          quit (for documentation; hides the IP address)
   --screenshot-delay <s> Seconds to wait before the screenshot (default 3)
@@ -83,6 +86,7 @@ fn main() -> std::process::ExitCode {
             | "--screenshot"
             | "--screenshot-delay"
             | "--screenshot-scroll"
+            | "--view"
             | "--window-size" => {
                 let Some(value) = args.next() else {
                     eprintln!("missing value after {}\n\n{HELP}", arg.to_string_lossy());
@@ -95,12 +99,17 @@ fn main() -> std::process::ExitCode {
                         "screens" => opts.page = app::StartPage::Screens,
                         "settings" => opts.page = app::StartPage::Settings,
                         "log" => opts.page = app::StartPage::Log,
+                        "remote" => opts.page = app::StartPage::Remote,
                         other => {
                             eprintln!("unknown page '{other}'\n\n{HELP}");
                             return std::process::ExitCode::from(3);
                         }
                     },
                     "--screenshot" => opts.screenshot = Some(PathBuf::from(value)),
+                    "--view" => {
+                        opts.view = Some(value.to_string_lossy().into_owned());
+                        opts.page = app::StartPage::Remote;
+                    }
                     "--window-size" => {
                         let v = value.to_string_lossy();
                         let parsed = v.split_once('x').and_then(|(w, h)| {

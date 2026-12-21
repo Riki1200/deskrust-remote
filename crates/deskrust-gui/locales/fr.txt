@@ -825,3 +825,54 @@
 
 > Ctrl+C, Ctrl+V and the other shortcuts work as ⌘C, ⌘V; the Windows key works as Control.
 < Ctrl+C, Ctrl+V et les autres raccourcis fonctionnent comme ⌘C, ⌘V ; la touche Windows fonctionne comme Contrôle.
+
+> Click the picture to use the keyboard there
+< Cliquez sur l'image pour utiliser le clavier là-bas
+
+> Computer
+< Ordinateur
+
+> Connect
+< Se connecter
+
+> Connecting to
+< Connexion à
+
+> Disconnect
+< Se déconnecter
+
+> Let trusted computers see and control this one
+< Permettre aux ordinateurs de confiance de voir et contrôler celui-ci
+
+> Name or IP address
+< Nom ou adresse IP
+
+> Needs encrypted connections (TLS).
+< Nécessite des connexions chiffrées (TLS).
+
+> On the other computer, turn on Settings → Remote control → "Let trusted computers see and control this one". The two computers must already trust each other (connected once).
+< Sur l'autre ordinateur, activez Réglages → Contrôle à distance → « Permettre aux ordinateurs de confiance de voir et contrôler celui-ci ». Les deux ordinateurs doivent déjà se faire confiance (connectés une fois).
+
+> Only computers this one already trusts can connect. While one is viewing, a notice with a Stop button shows here. Off unless you turn it on.
+< Seuls les ordinateurs auxquels celui-ci fait déjà confiance peuvent se connecter. Pendant qu'un ordinateur regarde, un avis avec un bouton Arrêter s'affiche ici. Désactivé sauf si vous l'activez.
+
+> Remote control
+< Contrôle à distance
+
+> Remote control needs encrypted connections (TLS).
+< Le contrôle à distance nécessite des connexions chiffrées (TLS).
+
+> See another computer's screen and use it with this mouse and keyboard.
+< Voyez l'écran d'un autre ordinateur et utilisez-le avec cette souris et ce clavier.
+
+> The other screen is too large to show here
+< L'autre écran est trop grand pour être affiché ici
+
+> Type the other computer's address.
+< Saisissez l'adresse de l'autre ordinateur.
+
+> Viewing
+< Affichage de
+
+> is seeing and controlling this computer
+< voit et contrôle cet ordinateur

@@ -1,0 +1,22 @@
+[package]
+name = "deskrust-share"
+description = "deskrust-remote screen sharing: see and control another computer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+deskrust-protocol = { path = "../deskrust-protocol" }
+deskrust-net = { path = "../deskrust-net" }
+tokio = { version = "1", features = ["sync", "time", "macros", "rt"] }
+log = "0.4"
+# Pure-Rust JPEG, both ways.
+jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
+zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["sync", "time", "macros", "rt", "rt-multi-thread", "net", "io-util"] }
+
+[lints]
+workspace = true

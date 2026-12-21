@@ -16,6 +16,7 @@ deskrust-bluetooth = { path = "../deskrust-bluetooth" }
 deskrust-ipc = { path = "../deskrust-ipc" }
 deskrust-net = { path = "../deskrust-net" }
 deskrust-protocol = { path = "../deskrust-protocol" }
+deskrust-share = { path = "../deskrust-share" }
 # 0.32 is the newest egui whose MSRV (1.85) is below the workspace's 1.87.
 # glow draws with the system OpenGL, loaded at run time; nothing is compiled
 # from C. accesskit gives screen readers the widgets (AT-SPI over D-Bus on

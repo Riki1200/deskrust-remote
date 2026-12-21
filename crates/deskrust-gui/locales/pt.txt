@@ -825,3 +825,54 @@
 
 > Ctrl+C, Ctrl+V and the other shortcuts work as ⌘C, ⌘V; the Windows key works as Control.
 < Ctrl+C, Ctrl+V e os outros atalhos funcionam como ⌘C, ⌘V; a tecla Windows funciona como Control.
+
+> Click the picture to use the keyboard there
+< Clique na imagem para usar o teclado lá
+
+> Computer
+< Computador
+
+> Connect
+< Conectar
+
+> Connecting to
+< Conectando a
+
+> Disconnect
+< Desconectar
+
+> Let trusted computers see and control this one
+< Permitir que computadores confiáveis vejam e controlem este
+
+> Name or IP address
+< Nome ou endereço IP
+
+> Needs encrypted connections (TLS).
+< Requer conexões criptografadas (TLS).
+
+> On the other computer, turn on Settings → Remote control → "Let trusted computers see and control this one". The two computers must already trust each other (connected once).
+< No outro computador, ative Configurações → Controle remoto → "Permitir que computadores confiáveis vejam e controlem este". Os dois computadores já devem confiar um no outro (conectados uma vez).
+
+> Only computers this one already trusts can connect. While one is viewing, a notice with a Stop button shows here. Off unless you turn it on.
+< Só computadores em que este já confia podem se conectar. Enquanto um estiver vendo, aparece aqui um aviso com um botão Parar. Desativado a menos que você o ative.
+
+> Remote control
+< Controle remoto
+
+> Remote control needs encrypted connections (TLS).
+< O controle remoto requer conexões criptografadas (TLS).
+
+> See another computer's screen and use it with this mouse and keyboard.
+< Veja a tela de outro computador e use-o com este mouse e teclado.
+
+> The other screen is too large to show here
+< A outra tela é grande demais para mostrar aqui
+
+> Type the other computer's address.
+< Digite o endereço do outro computador.
+
+> Viewing
+< Vendo
+
+> is seeing and controlling this computer
+< está vendo e controlando este computador
