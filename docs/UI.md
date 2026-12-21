@@ -140,11 +140,19 @@ belong to each computer and not to the server:
 
 On a Mac it also has:
 
-- **Ctrl works as Command** (on by default): with a PC keyboard, Ctrl+C,
-  Ctrl+V and the other shortcuts work as ⌘C, ⌘V, and the Windows key as
-  Control. While it is on, the server's modifier remapping for this
-  computer is ignored, so the two cannot cancel each other out. It does
-  nothing when the server is a Mac.
+- **The server's Ctrl, Windows and Alt keys on this Mac**, one of:
+  - **As this Mac's settings say** (the default): as in System Settings →
+    Keyboard → Keyboard Shortcuts → Modifier Keys, read when the core
+    starts. Unchanged there, it is how macOS takes any PC keyboard: Ctrl
+    is Control, Windows is ⌘ Command, Alt is ⌥ Option, so Control+arrows
+    switch desktops as on the Mac.
+  - **By position, like a Mac keyboard**: Alt, next to the space bar, is
+    ⌘ Command; Windows is ⌥ Option; Ctrl is Control.
+  - **Ctrl works as Command**: Ctrl+C, Ctrl+V work as ⌘C, ⌘V; Windows is
+    Control.
+
+  The server's own modifier remapping is not used on a Mac: the Mac
+  decides. None of this applies when the server is a Mac.
 
 ### Log
 

@@ -22,8 +22,8 @@ pub(crate) mod sys;
 
 use crate::mac_keys::{
     button_for_keycode, flag_of_modifier_key, flags, flags_from_mask, flags_of_held,
-    is_modifier_key, key_id_for_keycode, keycode_for_key_id, mask_from_flags, us_char_for_keycode,
-    us_keycode_for_char, wheel_lines,
+    is_modifier_key, key_flags, key_id_for_keycode, keycode_for_key_id, mask_from_flags,
+    us_char_for_keycode, us_keycode_for_char, wheel_lines,
 };
 use crate::{
     ClientScreen, Rect, ScreenEvent, ScreenEvents, ServerScreen, ServerScreenEvent,
@@ -303,13 +303,13 @@ impl ClientScreen for MacScreen {
             // This Mac's layout decides what the key types, Caps Lock
             // included, as with a keyboard plugged in here.
             self.pressed.insert(button, Sent { code, text: None });
-            let f = self.physical_flags_now(mask);
+            let f = self.physical_flags_now(mask) | key_flags(code);
             sys::post_key(code, true, f, None);
             return;
         }
         let f = flags_from_mask(mask & !MOD_CAPS_LOCK);
         let sent = if let Some(code) = keycode_for_key_id(key) {
-            let f = f | flag_of_modifier_key(code).unwrap_or(0);
+            let f = f | flag_of_modifier_key(code).unwrap_or(0) | key_flags(code);
             sys::post_key(code, true, f, None);
             Sent { code, text: None }
         } else if let Some(ch) = key_char(key) {
@@ -368,6 +368,10 @@ impl ClientScreen for MacScreen {
                 // still says.
                 flags_from_mask(mask & !MOD_CAPS_LOCK)
                     & !flag_of_modifier_key(sent.code).unwrap_or(0)
+            } | if sent.text.is_none() {
+                key_flags(sent.code)
+            } else {
+                0
             };
             sys::post_key(sent.code, false, f, sent.text.as_deref());
         }

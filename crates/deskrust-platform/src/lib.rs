@@ -251,6 +251,26 @@ pub trait ServerScreen: Send {
     }
 }
 
+/// This Mac's own modifier settings as `(key, acts as)` modifier-id pairs
+/// (see [`mac_keys::modifier_settings`]); empty elsewhere or when unset.
+#[must_use]
+pub fn mac_modifier_settings() -> Vec<(i32, i32)> {
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("/usr/bin/defaults")
+            .args(["-currentHost", "read", "-g"])
+            .output();
+        match out {
+            Ok(o) if o.status.success() => {
+                mac_keys::modifier_settings(&String::from_utf8_lossy(&o.stdout))
+            }
+            _ => Vec::new(),
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    Vec::new()
+}
+
 /// Log a change of how keys are typed, for the backends' `physical_keys`.
 #[allow(dead_code)]
 pub(crate) fn log_physical(origin: Option<phys_keys::KeyOrigin>) {

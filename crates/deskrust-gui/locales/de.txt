@@ -775,9 +775,6 @@
 > Ctrl works as Command
 < Strg funktioniert als Befehlstaste
 
-> For a PC keyboard: Ctrl+C, Ctrl+V and the other shortcuts work as ⌘C, ⌘V on this Mac, and the Windows key works as Control. While it is on, the server's modifier settings for this computer are ignored.
-< Für eine PC-Tastatur: Strg+C, Strg+V und die anderen Kurzbefehle funktionieren auf diesem Mac als ⌘C, ⌘V, und die Windows-Taste als Control. Solange das aktiv ist, werden die Modifikator-Einstellungen des Servers für diesen Computer ignoriert.
-
 > A Mac with DeskRust Remote sets Ctrl and Command itself: Settings → Keyboard of this Mac, on the Mac.
 < Ein Mac mit DeskRust Remote legt Strg und Befehlstaste selbst fest: Einstellungen → Tastatur dieses Mac, auf dem Mac.
 
@@ -810,3 +807,21 @@
 
 > Each key types what the layout of the computer with the cursor says. To type what is printed on the keys, choose the same layout on both computers.
 < Jede Taste tippt, was das Layout des Computers mit dem Mauszeiger sagt. Damit getippt wird, was auf den Tasten steht, wähle auf beiden Computern dasselbe Layout.
+
+> The server's Ctrl, Windows and Alt keys on this Mac
+< Die Tasten Strg, Windows und Alt des Servers auf diesem Mac
+
+> As this Mac's settings say
+< Wie die Einstellungen dieses Macs sagen
+
+> As in System Settings → Keyboard → Keyboard Shortcuts → Modifier Keys. Unchanged there: Ctrl is Control, Windows is ⌘ Command, Alt is ⌥ Option, as with any PC keyboard on a Mac. Control+arrows switch desktops.
+< Wie in Systemeinstellungen → Tastatur → Tastaturkurzbefehle → Sondertasten. Unverändert: Strg ist Control, Windows ist ⌘ Befehl, Alt ist ⌥ Wahl, wie bei jeder PC-Tastatur am Mac. Control+Pfeile wechseln den Schreibtisch.
+
+> By position, like a Mac keyboard
+< Nach Position, wie eine Mac-Tastatur
+
+> Alt, next to the space bar, is ⌘ Command; Windows is ⌥ Option; Ctrl is Control. Alt+C copies, Alt+Space opens Spotlight.
+< Alt neben der Leertaste ist ⌘ Befehl; Windows ist ⌥ Wahl; Strg ist Control. Alt+C kopiert, Alt+Leertaste öffnet Spotlight.
+
+> Ctrl+C, Ctrl+V and the other shortcuts work as ⌘C, ⌘V; the Windows key works as Control.
+< Strg+C, Strg+V und die anderen Kurzbefehle wirken wie ⌘C, ⌘V; die Windows-Taste wirkt als Control.

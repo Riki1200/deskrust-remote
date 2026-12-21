@@ -10,7 +10,7 @@ use crate::i18n::tr;
 use crate::theme;
 use deskrust_config::Layout;
 use deskrust_ipc::{Flow, PeerStats, Role, Stats, Transport};
-use deskrust_protocol::about::{About, Link, TYPING_CMD, TYPING_OWN};
+use deskrust_protocol::about::{About, Link, TYPING_CMD, TYPING_MAC, TYPING_OWN, TYPING_POS};
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2};
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
@@ -737,9 +737,18 @@ fn keyboard_rows(ui: &mut egui::Ui, a: &About, p: theme::Palette) {
             tr("Types the characters the server sends")
         }
         .to_owned();
-        if a.typing.ends_with(TYPING_CMD) {
+        let modifiers = if a.typing.ends_with(TYPING_CMD) {
+            Some(tr("Ctrl works as Command"))
+        } else if a.typing.ends_with(TYPING_POS) {
+            Some(tr("By position, like a Mac keyboard"))
+        } else if a.typing.ends_with(TYPING_MAC) {
+            Some(tr("As this Mac's settings say"))
+        } else {
+            None
+        };
+        if let Some(m) = modifiers {
             text.push_str(" · ");
-            text.push_str(tr("Ctrl works as Command"));
+            text.push_str(m);
         }
         ui.label(egui::RichText::new(text).size(12.5).color(p.dim));
     }

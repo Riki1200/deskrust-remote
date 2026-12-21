@@ -143,6 +143,11 @@ pub(crate) fn post_key(code: u16, down: bool, flags: u64, text: Option<&[u16]>) 
         return;
     };
     CGEvent::set_flags(Some(&ev), CGEventFlags(flags));
+    // A modifier key is a "flags changed" event on a real keyboard, not a
+    // key press: shortcuts that wait for the modifier rely on it.
+    if crate::mac_keys::flag_of_modifier_key(code).is_some() {
+        CGEvent::set_type(Some(&ev), CGEventType::FlagsChanged);
+    }
     if let Some(units) = text {
         // SAFETY: `units` is a live slice and we pass its exact length.
         unsafe {

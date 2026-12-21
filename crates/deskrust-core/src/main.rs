@@ -334,7 +334,12 @@ async fn client_mode(settings: &Settings, dry_run: bool, notify: &Notifier) -> u
             hello_timeout: Duration::from_secs(30),
             keyboard: deskrust_client::KeyboardSettings {
                 own_layout: client.own_keyboard_layout,
-                ctrl_as_command: client.ctrl_as_command,
+                // This Mac's own Modifier Keys settings, read now: a change
+                // there applies from the next start.
+                mac: deskrust_client::MacModifiers::from_setting(
+                    &client.mac_modifiers,
+                    &deskrust_platform::mac_modifier_settings(),
+                ),
             },
         },
         dynamic_retry: client.dynamic_connection_retry,

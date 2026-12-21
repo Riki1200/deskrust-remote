@@ -300,6 +300,108 @@ pub fn flag_of_modifier_key(code: u16) -> Option<u64> {
     })
 }
 
+/// The flags a real Mac keyboard puts on a key's own events besides the
+/// modifiers: arrows carry "numeric pad" and "function", the F keys and
+/// Home, End, Page Up/Down, Forward Delete and Help carry "function", the
+/// keypad carries "numeric pad". Without them macOS ignores some shortcuts
+/// (Control+arrows switch desktops only with them).
+#[must_use]
+pub fn key_flags(code: u16) -> u64 {
+    match code {
+        0x7B..=0x7E => flags::NUMERIC_PAD | flags::FUNCTION,
+        // F1-F20.
+        0x7A | 0x78 | 0x63 | 0x76 | 0x60 | 0x61 | 0x62 | 0x64 | 0x65 | 0x6D | 0x67 | 0x6F
+        | 0x69 | 0x6B | 0x71 | 0x6A | 0x40 | 0x4F | 0x50 | 0x5A => flags::FUNCTION,
+        // Help, Home, Page Up, Forward Delete, End, Page Down.
+        0x72..=0x75 | 0x77 | 0x79 => flags::FUNCTION,
+        // The keypad.
+        0x41 | 0x43 | 0x45 | 0x47 | 0x4B | 0x4C | 0x4E | 0x51..=0x5C => flags::NUMERIC_PAD,
+        _ => 0,
+    }
+}
+
+/// The modifier ids (`modifier_id::*`) a key of a HID usage stands for:
+/// Control, Shift, Option (Alt) and Command (Super), left or right.
+fn modifier_of_usage(value: u64) -> Option<i32> {
+    use deskrust_protocol::keys::modifier_id as m;
+    if value == 0 {
+        return Some(m::NONE); // "No Action"
+    }
+    if value >> 32 != 7 {
+        return None; // not the keyboard page (fn is Apple's own page)
+    }
+    Some(match value & 0xffff {
+        0xE0 | 0xE4 => m::CONTROL,
+        0xE1 | 0xE5 => m::SHIFT,
+        0xE2 | 0xE6 => m::ALT,
+        0xE3 | 0xE7 => m::SUPER,
+        _ => return None,
+    })
+}
+
+/// This Mac's own modifier settings (System Settings → Keyboard → Keyboard
+/// Shortcuts → Modifier Keys) from `defaults -currentHost read -g`, as
+/// `(key, acts as)` modifier-id pairs. A keyboard that is not Apple's (a
+/// PC keyboard plugged in once) wins over Apple's own, since the keys
+/// arriving from the server come from a PC keyboard too. Empty when
+/// nothing was changed.
+#[must_use]
+pub fn modifier_settings(defaults: &str) -> Vec<(i32, i32)> {
+    const APPLE: u32 = 1452;
+    let mut keyboards: Vec<(u32, Vec<(i32, i32)>)> = Vec::new();
+    let (mut src, mut dst) = (None, None);
+    for line in defaults.lines() {
+        let line = line.trim();
+        if let Some(rest) = line.split("com.apple.keyboard.modifiermapping.").nth(1) {
+            let vendor = rest
+                .split(['-', '"'])
+                .next()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(0);
+            keyboards.push((vendor, Vec::new()));
+            continue;
+        }
+        let Some((_, list)) = keyboards.last_mut() else {
+            continue;
+        };
+        let number = |key: &str| {
+            line.strip_prefix(key)?
+                .trim()
+                .strip_prefix('=')?
+                .trim()
+                .trim_end_matches(';')
+                .trim()
+                .parse::<u64>()
+                .ok()
+        };
+        if let Some(v) = number("HIDKeyboardModifierMappingSrc") {
+            src = Some(v);
+        } else if let Some(v) = number("HIDKeyboardModifierMappingDst") {
+            dst = Some(v);
+        }
+        if let (Some(s), Some(d)) = (src, dst) {
+            if let (Some(from), Some(to)) = (modifier_of_usage(s), modifier_of_usage(d)) {
+                if from != deskrust_protocol::keys::modifier_id::NONE
+                    && !list.iter().any(|(f, _)| *f == from)
+                {
+                    list.push((from, to));
+                }
+            }
+            (src, dst) = (None, None);
+        }
+    }
+    keyboards.retain(|(_, list)| !list.is_empty());
+    let pick = keyboards
+        .iter()
+        .position(|(v, _)| *v != APPLE && *v != 0)
+        .unwrap_or(0);
+    keyboards
+        .into_iter()
+        .nth(pick)
+        .map(|(_, l)| l)
+        .unwrap_or_default()
+}
+
 /// The modifier flags of the keys held down on this Mac, as a keyboard
 /// plugged in here would set them. Caps Lock is a toggle, not a held key,
 /// so it is left to the caller.
@@ -330,6 +432,62 @@ pub fn button_for_keycode(code: u16) -> u16 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn arrows_and_function_keys_carry_the_hardware_flags() {
+        use super::{flags, key_flags};
+        assert_eq!(key_flags(0x7B), flags::NUMERIC_PAD | flags::FUNCTION); // left
+        assert_eq!(key_flags(0x7E), flags::NUMERIC_PAD | flags::FUNCTION); // up
+        assert_eq!(key_flags(0x7A), flags::FUNCTION); // F1
+        assert_eq!(key_flags(0x50), flags::FUNCTION); // F19, not keypad 0x50
+        assert_eq!(key_flags(0x73), flags::FUNCTION); // Home
+        assert_eq!(key_flags(0x75), flags::FUNCTION); // Forward Delete
+        assert_eq!(key_flags(0x52), flags::NUMERIC_PAD); // keypad 0
+        assert_eq!(key_flags(0x00), 0); // A
+        assert_eq!(key_flags(0x24), 0); // Return
+    }
+
+    #[test]
+    fn the_macs_own_modifier_settings_are_read() {
+        use deskrust_protocol::keys::modifier_id as m;
+        let text = r#"{
+    AppleLanguages = (en);
+    "com.apple.keyboard.modifiermapping.1452-834-0" =     (
+                {
+            HIDKeyboardModifierMappingDst = 30064771300;
+            HIDKeyboardModifierMappingSrc = 30064771129;
+        }
+    );
+    "com.apple.keyboard.modifiermapping.1133-49948-0" =     (
+                {
+            HIDKeyboardModifierMappingDst = 30064771299;
+            HIDKeyboardModifierMappingSrc = 30064771298;
+        },
+                {
+            HIDKeyboardModifierMappingSrc = 30064771299;
+            HIDKeyboardModifierMappingDst = 30064771298;
+        },
+                {
+            HIDKeyboardModifierMappingDst = 0;
+            HIDKeyboardModifierMappingSrc = 30064771296;
+        }
+    );
+}"#;
+        // The PC keyboard (Logitech, 1133) wins: Option and Command swapped,
+        // Control does nothing.
+        assert_eq!(
+            super::modifier_settings(text),
+            vec![
+                (m::ALT, m::SUPER),
+                (m::SUPER, m::ALT),
+                (m::CONTROL, m::NONE)
+            ]
+        );
+        // Only Apple's keyboard, Caps Lock to Control: nothing we map.
+        let apple = &text[..text.find("1133-49948").unwrap()];
+        assert!(super::modifier_settings(apple).is_empty());
+        assert!(super::modifier_settings("").is_empty());
+    }
+
     #[test]
     fn held_keys_give_the_flags_and_releasing_clears_them() {
         assert_eq!(super::flags_of_held([]), 0);

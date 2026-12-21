@@ -6,8 +6,8 @@ mod session;
 
 pub use modifiers::ModifierMap;
 pub use session::{
-    KEEP_ALIVE_RATE, KEEP_ALIVES_UNTIL_DEATH, KeyboardSettings, SessionConfig, SessionEnd,
-    run_session,
+    KEEP_ALIVE_RATE, KEEP_ALIVES_UNTIL_DEATH, KeyboardSettings, MacModifiers, SessionConfig,
+    SessionEnd, run_session,
 };
 
 use deskrust_ipc::{ConnectProblem, ConnectionState, CoreEvent, Transport};

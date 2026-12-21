@@ -775,9 +775,6 @@
 > Ctrl works as Command
 < Ctrl funciona como Command
 
-> For a PC keyboard: Ctrl+C, Ctrl+V and the other shortcuts work as ⌘C, ⌘V on this Mac, and the Windows key works as Control. While it is on, the server's modifier settings for this computer are ignored.
-< Para um teclado de PC: Ctrl+C, Ctrl+V e os outros atalhos funcionam como ⌘C, ⌘V neste Mac, e a tecla Windows funciona como Control. Enquanto estiver ativado, os ajustes de modificadores do servidor para este computador são ignorados.
-
 > A Mac with DeskRust Remote sets Ctrl and Command itself: Settings → Keyboard of this Mac, on the Mac.
 < Um Mac com DeskRust Remote define Ctrl e Command por conta própria: Ajustes → Teclado deste Mac, no Mac.
 
@@ -810,3 +807,21 @@
 
 > Each key types what the layout of the computer with the cursor says. To type what is printed on the keys, choose the same layout on both computers.
 < Cada tecla digita o que diz o layout do computador onde está o cursor. Para digitar o que está impresso nas teclas, escolha o mesmo layout nos dois computadores.
+
+> The server's Ctrl, Windows and Alt keys on this Mac
+< As teclas Ctrl, Windows e Alt do servidor neste Mac
+
+> As this Mac's settings say
+< Como dizem os ajustes deste Mac
+
+> As in System Settings → Keyboard → Keyboard Shortcuts → Modifier Keys. Unchanged there: Ctrl is Control, Windows is ⌘ Command, Alt is ⌥ Option, as with any PC keyboard on a Mac. Control+arrows switch desktops.
+< Como em Ajustes do Sistema → Teclado → Atalhos de Teclado → Teclas Modificadoras. Sem mudanças ali: Ctrl é Control, Windows é ⌘ Command, Alt é ⌥ Option, como com qualquer teclado de PC num Mac. Control+setas muda de área de trabalho.
+
+> By position, like a Mac keyboard
+< Por posição, como um teclado de Mac
+
+> Alt, next to the space bar, is ⌘ Command; Windows is ⌥ Option; Ctrl is Control. Alt+C copies, Alt+Space opens Spotlight.
+< Alt, ao lado da barra de espaço, é ⌘ Command; Windows é ⌥ Option; Ctrl é Control. Alt+C copia, Alt+Espaço abre o Spotlight.
+
+> Ctrl+C, Ctrl+V and the other shortcuts work as ⌘C, ⌘V; the Windows key works as Control.
+< Ctrl+C, Ctrl+V e os outros atalhos funcionam como ⌘C, ⌘V; a tecla Windows funciona como Control.

@@ -267,10 +267,17 @@ Test in a text editor on C, with the keyboard layout you normally use.
       it types on C's own keyboard. Turned off, C types S's characters.
       Activity shows each computer's layout, and an amber note when they
       differ.
-- [ ] **K12** (Mac as C) With **Ctrl works as Command** on, Ctrl+C / Ctrl+V
-      copy and paste on the Mac and the Windows key works as Control;
-      turned off, Ctrl is Control and the Windows key is ⌘. Nothing on S's
-      Screens page changes this.
+- [ ] **K12** (Mac as C) Settings → Keyboard of this computer, the three
+      choices for the server's Ctrl, Windows and Alt keys:
+      **As this Mac's settings say**: Ctrl+←/→ switches desktops,
+      Windows+Space opens Spotlight, Windows+C copies; with Modifier Keys
+      changed in the Mac's System Settings (restart the core), they follow.
+      **By position**: Alt+C copies, Alt+Space opens Spotlight.
+      **Ctrl works as Command**: Ctrl+C copies. Nothing on S's Screens page
+      changes this.
+- [ ] **K14** (Mac as C) Arrows, Home/End, Page Up/Down and F keys work in
+      shortcuts: Control+↑ opens Mission Control, ⌘+← goes to the start
+      of the line, ⌥+⌘+Space opens a Finder search window.
 - [ ] **K13** (Mac as C) Hold Ctrl (or ⌘) on S's keyboard, press C, let both
       go, then type on the **Mac's own keyboard**: no Command or Shift
       stays pressed (letters type letters, not shortcuts).
@@ -527,7 +534,7 @@ second, and a server keeps listening on every network without a restart.
 For each failure, write down:
 
 ```text
-Version:        0.1.15
+Version:        0.1.16
 Server:         Fedora 45, Wayland  (OS, version, Wayland/X11)
 Client:         Windows 11 x64
 Check:          K2

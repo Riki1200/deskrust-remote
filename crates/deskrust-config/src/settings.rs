@@ -382,8 +382,9 @@ pub struct ClientSettings {
     pub xdp_restore_token: String,
     /// Type with this computer's own keyboard layout (Rust only).
     pub own_keyboard_layout: bool,
-    /// On a Mac: a PC keyboard's Ctrl works as Command (Rust only).
-    pub ctrl_as_command: bool,
+    /// On a Mac: how a PC keyboard's modifiers work, `system` (as the
+    /// Mac's own settings say), `ctrl-command` or `position` (Rust only).
+    pub mac_modifiers: String,
 }
 
 /// `[bluetooth]` settings (Rust only): the fallback when the network does
@@ -698,7 +699,7 @@ impl Settings {
             language_sync: self.bool_or("client/languageSync", false),
             xdp_restore_token: self.string_or("client/xdpRestoreToken", ""),
             own_keyboard_layout: self.bool_or("client/ownKeyboardLayout", true),
-            ctrl_as_command: self.bool_or("client/ctrlAsCommand", true),
+            mac_modifiers: self.string_or("client/macModifiers", "system"),
         }
     }
 

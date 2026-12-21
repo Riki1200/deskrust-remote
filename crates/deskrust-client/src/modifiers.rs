@@ -56,6 +56,32 @@ impl ModifierMap {
         m
     }
 
+    /// From `(server modifier, local modifier)` pairs of `modifier_id`s;
+    /// the others stay themselves. Out-of-range ids are skipped.
+    #[must_use]
+    pub fn from_pairs(pairs: &[(i32, i32)]) -> Self {
+        let mut m = Self::default();
+        for &(from, to) in pairs {
+            if let (Ok(f), Ok(t)) = (usize::try_from(from), usize::try_from(to)) {
+                if f < COUNT && t < COUNT {
+                    m.0[f] = t;
+                }
+            }
+        }
+        m
+    }
+
+    /// On a Mac, a PC keyboard by position: the key next to the space bar
+    /// (Alt) is Command and the Windows key is Option, as on a Mac's own
+    /// keyboard; Ctrl stays Control.
+    #[must_use]
+    pub fn by_position() -> Self {
+        Self::from_pairs(&[
+            (modifier_id::ALT, modifier_id::SUPER),
+            (modifier_id::SUPER, modifier_id::ALT),
+        ])
+    }
+
     /// Apply one `DSOP` pair; `false` if it is not a modifier option.
     pub fn apply_option(&mut self, id: options::OptionId, value: OptionValue) -> bool {
         let from = match id {
@@ -122,6 +148,18 @@ mod tests {
         assert_eq!(m.key(KEY_ALT_L), KEY_ALT_L);
         assert_eq!(m.mask(MOD_CONTROL | MOD_SHIFT), MOD_SUPER | MOD_SHIFT);
         assert_eq!(m.mask(MOD_SUPER), MOD_CONTROL);
+    }
+
+    #[test]
+    fn by_position_and_from_pairs() {
+        let m = ModifierMap::by_position();
+        assert_eq!(m.key(KEY_ALT_L), KEY_SUPER_L);
+        assert_eq!(m.key(KEY_SUPER_R), KEY_ALT_R);
+        assert_eq!(m.key(KEY_CONTROL_L), KEY_CONTROL_L);
+        assert_eq!(m.mask(MOD_ALT), MOD_SUPER);
+        let none = ModifierMap::from_pairs(&[(modifier_id::CONTROL, modifier_id::NONE), (9, 1)]);
+        assert_eq!(none.key(KEY_CONTROL_L), KEY_NONE);
+        assert_eq!(none.key(KEY_SHIFT_L), KEY_SHIFT_L);
     }
 
     #[test]

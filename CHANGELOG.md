@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.1.16 — 2026-12-21
+
+The Mac keeps its own shortcuts.
+
+- **The Mac decides how a PC keyboard's modifiers work.** By default it
+  follows its own settings (System Settings → Keyboard → Keyboard
+  Shortcuts → Modifier Keys); unchanged, that is how macOS takes any PC
+  keyboard: Ctrl is Control, Windows is ⌘ Command, Alt is ⌥ Option, so
+  Control+arrows switch desktops as on the Mac. Before, Ctrl was forced to
+  work as Command, so the Mac's shortcuts came out as Fedora's. Two other
+  choices remain on the Mac: by position (Alt is Command) and Ctrl as
+  Command.
+- **Arrows, F keys, Home/End and Page Up/Down carry the flags of a real
+  Mac keyboard** (function, numeric pad), and modifier keys arrive as
+  modifier changes, as from a real keyboard. Without them macOS ignored
+  shortcuts such as Control+arrows (switch desktops) and Control+↑
+  (Mission Control).
+
 ## v0.1.15 — 2026-12-19
 
 Faster reconnection, every monitor, and each computer's own keyboard.

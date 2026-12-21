@@ -49,7 +49,7 @@ pub(crate) struct Form {
     dynamic_retry: bool,
     language_sync: bool,
     own_layout: bool,
-    ctrl_as_command: bool,
+    mac_modifiers: String,
 }
 
 fn str_or(settings: &Settings, key: &str, default: &str) -> String {
@@ -104,7 +104,7 @@ impl Form {
             dynamic_retry: client.dynamic_connection_retry,
             language_sync: client.language_sync,
             own_layout: client.own_keyboard_layout,
-            ctrl_as_command: client.ctrl_as_command,
+            mac_modifiers: client.mac_modifiers.clone(),
         }
     }
 
@@ -141,7 +141,7 @@ impl Form {
         ed.set("client/dynamicConnectionInterval", self.dynamic_retry);
         ed.set("client/languageSync", self.language_sync);
         ed.set("client/ownKeyboardLayout", self.own_layout);
-        ed.set("client/ctrlAsCommand", self.ctrl_as_command);
+        ed.set("client/macModifiers", self.mac_modifiers.as_str());
     }
 }
 
@@ -447,13 +447,44 @@ fn keyboard_section(ui: &mut egui::Ui, f: &mut Form) {
     if !cfg!(target_os = "macos") {
         return;
     }
-    ui.checkbox(&mut f.ctrl_as_command, tr("Ctrl works as Command"));
-    hint(
-        ui,
-        tr(
-            "For a PC keyboard: Ctrl+C, Ctrl+V and the other shortcuts work as ⌘C, ⌘V on this Mac, and the Windows key works as Control. While it is on, the server's modifier settings for this computer are ignored.",
+    ui.add_space(4.0);
+    ui.label(tr("The server's Ctrl, Windows and Alt keys on this Mac"));
+    let choices = [
+        (
+            "system",
+            tr("As this Mac's settings say"),
+            tr(
+                "As in System Settings → Keyboard → Keyboard Shortcuts → Modifier Keys. Unchanged there: Ctrl is Control, Windows is ⌘ Command, Alt is ⌥ Option, as with any PC keyboard on a Mac. Control+arrows switch desktops.",
+            ),
         ),
-    );
+        (
+            "position",
+            tr("By position, like a Mac keyboard"),
+            tr(
+                "Alt, next to the space bar, is ⌘ Command; Windows is ⌥ Option; Ctrl is Control. Alt+C copies, Alt+Space opens Spotlight.",
+            ),
+        ),
+        (
+            "ctrl-command",
+            tr("Ctrl works as Command"),
+            tr(
+                "Ctrl+C, Ctrl+V and the other shortcuts work as ⌘C, ⌘V; the Windows key works as Control.",
+            ),
+        ),
+    ];
+    for (value, label, text) in choices {
+        if ui
+            .radio(
+                f.mac_modifiers == value
+                    || (value == "system" && !choices.iter().any(|c| c.0 == f.mac_modifiers)),
+                label,
+            )
+            .clicked()
+        {
+            value.clone_into(&mut f.mac_modifiers);
+        }
+        hint(ui, text);
+    }
 }
 
 fn hint(ui: &mut egui::Ui, text: &str) {

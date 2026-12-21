@@ -45,23 +45,62 @@ impl SessionConfig {
     }
 }
 
+/// How a Mac takes a PC keyboard's Ctrl, Windows and Alt keys, when the
+/// server is not a Mac. Whichever it is, the server's own modifier
+/// remapping is not used on a Mac: the Mac decides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MacModifiers {
+    /// As this Mac's own settings say (System Settings → Keyboard →
+    /// Keyboard Shortcuts → Modifier Keys), read when the core starts.
+    /// Unchanged, it is how macOS takes any PC keyboard: Ctrl is Control,
+    /// the Windows key Command, Alt Option.
+    System(ModifierMap),
+    /// Ctrl works as Command, the Windows key as Control.
+    CtrlAsCommand,
+    /// By position, as on a Mac keyboard: Alt is Command, the Windows key
+    /// Option, Ctrl Control.
+    ByPosition,
+}
+
+impl MacModifiers {
+    /// `system`, `ctrl-command` or `position` (`client/macModifiers`);
+    /// anything else is `system`. `system_pairs` are this Mac's settings.
+    #[must_use]
+    pub fn from_setting(value: &str, system_pairs: &[(i32, i32)]) -> Self {
+        match value {
+            "ctrl-command" => Self::CtrlAsCommand,
+            "position" => Self::ByPosition,
+            _ => Self::System(ModifierMap::from_pairs(system_pairs)),
+        }
+    }
+
+    /// The remapping to apply.
+    #[must_use]
+    pub fn map(self) -> ModifierMap {
+        match self {
+            Self::System(m) => m,
+            Self::CtrlAsCommand => ModifierMap::ctrl_as_command(),
+            Self::ByPosition => ModifierMap::by_position(),
+        }
+    }
+}
+
 /// This computer's keyboard settings, set on this computer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyboardSettings {
     /// Type the server's physical keys with this computer's layout, when
     /// the server says which system it runs (DeskRust servers do).
     pub own_layout: bool,
-    /// On a Mac with a server that is not a Mac: Ctrl works as Command and
-    /// the Windows key as Control. When on, the server's modifier
-    /// remapping is ignored, so the two never cancel each other out.
-    pub ctrl_as_command: bool,
+    /// On a Mac with a server that is not a Mac: how the PC keyboard's
+    /// modifiers work.
+    pub mac: MacModifiers,
 }
 
 impl Default for KeyboardSettings {
     fn default() -> Self {
         Self {
             own_layout: true,
-            ctrl_as_command: true,
+            mac: MacModifiers::System(ModifierMap::default()),
         }
     }
 }
@@ -269,19 +308,23 @@ struct StatsMeta {
 /// How often our about goes to the server again (the battery changes).
 const ABOUT_EVERY: Duration = Duration::from_secs(60);
 
-/// This computer's about, read now and every [`ABOUT_EVERY`], off the
-/// async threads. Ends when the receiver is gone.
 /// How this computer types the server's keys, for its about.
 fn typing_mode(keyboard: KeyboardSettings) -> String {
-    use deskrust_protocol::about::{System, TYPING_CHARS, TYPING_CMD, TYPING_OWN};
+    use deskrust_protocol::about::{
+        System, TYPING_CHARS, TYPING_CMD, TYPING_MAC, TYPING_OWN, TYPING_POS,
+    };
     let mut mode = if keyboard.own_layout {
         TYPING_OWN
     } else {
         TYPING_CHARS
     }
     .to_owned();
-    if System::this() == System::MacOs && keyboard.ctrl_as_command {
-        mode.push_str(TYPING_CMD);
+    if System::this() == System::MacOs {
+        mode.push_str(match keyboard.mac {
+            MacModifiers::System(_) => TYPING_MAC,
+            MacModifiers::CtrlAsCommand => TYPING_CMD,
+            MacModifiers::ByPosition => TYPING_POS,
+        });
     }
     mode
 }
@@ -297,10 +340,17 @@ fn log_keyboard(keyboard: KeyboardSettings, server: deskrust_protocol::about::Sy
     if System::this() == System::MacOs {
         let ctrl = if server == System::MacOs {
             "the server is a Mac too, Command stays Command"
-        } else if keyboard.ctrl_as_command {
-            "Ctrl works as Command"
         } else {
-            "Ctrl stays Ctrl"
+            match keyboard.mac {
+                MacModifiers::System(m) if m == ModifierMap::default() => {
+                    "modifiers as on any PC keyboard on a Mac: Ctrl is Control, Windows is Command, Alt is Option"
+                }
+                MacModifiers::System(_) => "modifiers as this Mac's Modifier Keys settings say",
+                MacModifiers::CtrlAsCommand => "Ctrl works as Command, Windows as Control",
+                MacModifiers::ByPosition => {
+                    "modifiers by position: Alt is Command, Windows is Option, Ctrl is Control"
+                }
+            }
         };
         log::info!("keyboard: typing with {layout}; {ctrl}");
     } else {
@@ -308,6 +358,8 @@ fn log_keyboard(keyboard: KeyboardSettings, server: deskrust_protocol::about::Sy
     }
 }
 
+/// This computer's about, read now and every [`ABOUT_EVERY`], off the
+/// async threads. Ends when the receiver is gone.
 fn about_feed() -> tokio::sync::watch::Receiver<About> {
     let (tx, rx) = tokio::sync::watch::channel(About::default());
     tokio::spawn(async move {
@@ -754,8 +806,8 @@ impl<'n> Session<'n> {
         use deskrust_protocol::about::System;
         let mac_here = System::this() == System::MacOs;
         let mac_server = self.server_system == Some(System::MacOs);
-        if mac_here && self.keyboard.ctrl_as_command && !mac_server {
-            ModifierMap::ctrl_as_command()
+        if mac_here && !mac_server {
+            self.keyboard.mac.map()
         } else {
             self.modifiers
         }

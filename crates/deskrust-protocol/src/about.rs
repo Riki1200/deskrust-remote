@@ -145,8 +145,12 @@ impl Monitor {
 pub const TYPING_OWN: &str = "own";
 /// The client types the characters the server worked out.
 pub const TYPING_CHARS: &str = "chars";
-/// Added to the typing mode (`own+cmd`) when Ctrl works as Command.
+/// Added to a Mac's typing mode (`own+cmd`): Ctrl works as Command.
 pub const TYPING_CMD: &str = "+cmd";
+/// Added to a Mac's typing mode: modifiers by position (Alt is Command).
+pub const TYPING_POS: &str = "+pos";
+/// Added to a Mac's typing mode: modifiers as the Mac's own settings say.
+pub const TYPING_MAC: &str = "+mac";
 
 /// At most this many monitors are told.
 pub const MAX_MONITORS: usize = 16;
@@ -229,8 +233,8 @@ pub struct About {
     /// (Latin American)", "Spanish ISO"); empty when unknown.
     pub keyboard: String,
     /// On a client, how it types the server's keys: [`TYPING_OWN`] or
-    /// [`TYPING_CHARS`], with [`TYPING_CMD`] added when Ctrl works as
-    /// Command. Empty on servers.
+    /// [`TYPING_CHARS`]; a Mac adds how it takes a PC keyboard's modifiers
+    /// ([`TYPING_MAC`], [`TYPING_CMD`] or [`TYPING_POS`]). Empty on servers.
     pub typing: String,
     /// The whole desktop in pixels, all monitors; 0 when unknown.
     pub width: i32,

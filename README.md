@@ -56,9 +56,11 @@ account: computers talk to each other directly, encrypted with TLS.
 - **Clipboard sharing**: text, HTML and images.
 - **Each computer keeps its own keyboard**: with a DeskRust server, a
   client (macOS, Windows, Linux) types the server's physical keys with its
-  own layout, as if the keyboard were plugged into it; a Mac also decides
-  itself whether a PC keyboard's Ctrl works as Command (Settings →
-  Keyboard of this computer). Activity warns when the two layouts differ.
+  own layout, as if the keyboard were plugged into it. A Mac takes a PC
+  keyboard's Ctrl, Windows and Alt keys as its own Modifier Keys settings
+  say (Control+arrows switch desktops, as on the Mac), or by position, or
+  with Ctrl as Command: chosen on the Mac (Settings → Keyboard of this
+  computer). Activity warns when the two layouts differ.
 - **Keyboard layouts**: a client warns when it lacks one of the server's
   layouts (X11 and Windows).
 - **Screensaver**: clients follow the server's screensaver (X11, Windows;

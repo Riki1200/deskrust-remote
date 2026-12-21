@@ -775,9 +775,6 @@
 > Ctrl works as Command
 < Ctrl fonctionne comme Commande
 
-> For a PC keyboard: Ctrl+C, Ctrl+V and the other shortcuts work as ⌘C, ⌘V on this Mac, and the Windows key works as Control. While it is on, the server's modifier settings for this computer are ignored.
-< Pour un clavier de PC : Ctrl+C, Ctrl+V et les autres raccourcis fonctionnent comme ⌘C, ⌘V sur ce Mac, et la touche Windows comme Contrôle. Tant que c'est activé, les réglages de modificateurs du serveur pour cet ordinateur sont ignorés.
-
 > A Mac with DeskRust Remote sets Ctrl and Command itself: Settings → Keyboard of this Mac, on the Mac.
 < Un Mac avec DeskRust Remote règle lui-même Ctrl et Commande : Réglages → Clavier de ce Mac, sur le Mac.
 
@@ -810,3 +807,21 @@
 
 > Each key types what the layout of the computer with the cursor says. To type what is printed on the keys, choose the same layout on both computers.
 < Chaque touche tape ce que dit la disposition de l'ordinateur où se trouve le curseur. Pour taper ce qui est imprimé sur les touches, choisissez la même disposition sur les deux ordinateurs.
+
+> The server's Ctrl, Windows and Alt keys on this Mac
+< Les touches Ctrl, Windows et Alt du serveur sur ce Mac
+
+> As this Mac's settings say
+< Comme le disent les réglages de ce Mac
+
+> As in System Settings → Keyboard → Keyboard Shortcuts → Modifier Keys. Unchanged there: Ctrl is Control, Windows is ⌘ Command, Alt is ⌥ Option, as with any PC keyboard on a Mac. Control+arrows switch desktops.
+< Comme dans Réglages Système → Clavier → Raccourcis clavier → Touches de modification. Sans changement : Ctrl est Contrôle, Windows est ⌘ Commande, Alt est ⌥ Option, comme avec tout clavier de PC sur un Mac. Contrôle+flèches change de bureau.
+
+> By position, like a Mac keyboard
+< Par position, comme un clavier de Mac
+
+> Alt, next to the space bar, is ⌘ Command; Windows is ⌥ Option; Ctrl is Control. Alt+C copies, Alt+Space opens Spotlight.
+< Alt, à côté de la barre d'espace, est ⌘ Commande ; Windows est ⌥ Option ; Ctrl est Contrôle. Alt+C copie, Alt+Espace ouvre Spotlight.
+
+> Ctrl+C, Ctrl+V and the other shortcuts work as ⌘C, ⌘V; the Windows key works as Control.
+< Ctrl+C, Ctrl+V et les autres raccourcis fonctionnent comme ⌘C, ⌘V ; la touche Windows fonctionne comme Contrôle.
