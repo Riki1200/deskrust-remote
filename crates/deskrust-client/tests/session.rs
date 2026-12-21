@@ -145,7 +145,7 @@ async fn full_session_against_scripted_server() {
             button: 37,
             language: "en".into(),
         })
-        .await; // Control_L, mapped to Super_L
+        .await; // Control_L, mapped to Super_L (not on a Mac)
     server
         .send(Message::KeyUp {
             key: 0xEFE3,
@@ -215,12 +215,22 @@ async fn full_session_against_scripted_server() {
         "motion was not coalesced: {} moves",
         moves.len()
     );
-    assert!(log.contains(&Recorded::KeyDown {
-        key: 0xEFEB,
-        mask: 0x0010,
-        button: 37,
-        language: "en".into()
-    }));
+    // The server maps Control to Super; a Mac ignores that and follows its
+    // own Modifier Keys settings, which by default leave Control alone.
+    let (key, mask) = if cfg!(target_os = "macos") {
+        (0xEFE3, 0x0002)
+    } else {
+        (0xEFEB, 0x0010)
+    };
+    assert!(
+        log.contains(&Recorded::KeyDown {
+            key,
+            mask,
+            button: 37,
+            language: "en".into()
+        }),
+        "{log:?}"
+    );
     assert!(log.contains(&Recorded::MouseWheel(0, 120)));
     assert!(log.contains(&Recorded::SetClipboard(0, text.clone())));
     // A session starts typing the server's characters, until the server
