@@ -13,6 +13,7 @@ use deskrust_protocol::about::Monitor;
 use deskrust_share::demo::DemoScreen;
 use deskrust_share::host::{Capture, Ended, HostOptions, Input, serve};
 use deskrust_share::proto::{ToHost, ToViewer};
+use deskrust_share::tiles::Frame;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::watch;
@@ -63,6 +64,15 @@ pub(crate) async fn run(
     if let Err(e) = open_capture(dry_run) {
         log::warn!("remote control: {e}");
         return;
+    }
+    if !dry_run && !deskrust_platform::capture::allowed() {
+        // macOS: shows its Screen Recording dialog once.
+        let _ = deskrust_platform::capture::request();
+        log::warn!(
+            "remote control: allow DeskRust Remote in System Settings → Privacy & Security → \
+             Screen & System Audio Recording, then restart it, so other computers can see \
+             this screen"
+        );
     }
     let identity = match Identity::load_or_generate(&sec.certificate) {
         Ok(i) => Arc::new(i),
@@ -205,7 +215,39 @@ fn open_capture(dry_run: bool) -> Result<Box<dyn Capture>, String> {
         );
         return Ok(Box::new(DemoScreen::with_monitors(w, h, monitors)));
     }
-    Err("seeing this screen from another computer is not available on this system yet".into())
+    let capture = deskrust_platform::capture::ScreenCapture::open()?;
+    Ok(Box::new(DesktopCapture {
+        capture,
+        monitors: Vec::new(),
+    }))
+}
+
+/// This computer's desktop.
+struct DesktopCapture {
+    capture: deskrust_platform::capture::ScreenCapture,
+    monitors: Vec<Monitor>,
+}
+
+impl Capture for DesktopCapture {
+    fn grab(&mut self) -> Result<Frame, String> {
+        let shot = self.capture.grab()?;
+        self.monitors = shot
+            .monitors
+            .iter()
+            .map(|(r, main)| Monitor {
+                x: r.x,
+                y: r.y,
+                width: r.width,
+                height: r.height,
+                main: *main,
+            })
+            .collect();
+        Frame::new(shot.width, shot.height, shot.bgra).ok_or_else(|| "odd picture size".into())
+    }
+
+    fn monitors(&self) -> Vec<Monitor> {
+        self.monitors.clone()
+    }
 }
 
 /// In a dry run the viewer's input is only printed.

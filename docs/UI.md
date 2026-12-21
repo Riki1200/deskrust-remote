@@ -11,7 +11,7 @@ Windows and macOS.
 
 ## Pages
 
-Navigation has five entries. **Screens** only appears in server mode.
+Navigation has six entries. **Screens** only appears in server mode.
 
 ### Home
 
@@ -154,6 +154,34 @@ On a Mac it also has:
   The server's own modifier remapping is not used on a Mac: the Mac
   decides. None of this applies when the server is a Mac.
 
+### Remote control
+
+![Remote control page](screenshots/remote-control.png)
+
+A bar with the other computer's address (`host` or `host:port`, the last
+one used is offered again), **Connect** or **Disconnect**, and what is
+happening ("Connecting to…", "Viewing *name*", or why it ended). Below,
+the other screen fills the rest of the page, fitted without stretching;
+when it has several monitors, each is outlined. The session goes on while
+other pages are shown.
+
+- Moving the pointer over the picture moves the other cursor; buttons and
+  the wheel go there too.
+- A click gives the picture the keyboard (an accent outline): typed text
+  is sent as text, shortcuts and keys that type nothing (arrows, F keys,
+  Enter, Tab, Escape) as keys, and modifiers are held there as here.
+  Leaving the picture lets go of every key.
+- Without a session, a card explains what the other computer needs.
+
+On the computer being seen, every page starts with a red notice, "*name*
+is seeing and controlling this computer", with **Stop**:
+
+![Notice on the computer being seen](screenshots/remote-notice.png)
+
+**Settings** has a **Remote control** card: **Let trusted computers see
+and control this one** (off by default, needs TLS) and the port. On a Mac,
+the home page's permission card then also asks for **Screen Recording**.
+
 ### Log
 
 ![Log page](screenshots/log.png)
@@ -282,7 +310,10 @@ deskrust-remote --settings /tmp/demo/deskrust-remote.conf --dry-run \
 ```
 
 - `--dry-run` starts the core without capturing or injecting input.
-- `--show main|activity|screens|settings|log` opens a page.
+- `--show main|activity|screens|remote|settings|log` opens a page.
+- `--view <address>` opens Remote control and connects. A dry-run core
+  with remote control on shows a made-up screen (two monitors with
+  `DESKRUST_DRY_RUN_MONITORS=1512x982,1920x1080`).
 - `--screenshot` saves a PNG after the delay and quits. In this mode the IP
   address is not shown, so screenshots can be published.
 - `--screenshot-scroll <px>` scrolls the page down that far first, to

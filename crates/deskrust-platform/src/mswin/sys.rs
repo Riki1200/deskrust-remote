@@ -1208,3 +1208,74 @@ pub(crate) fn adapters() -> Vec<Adapter> {
     }
     Vec::new()
 }
+
+/// The pixels of `area` of the desktop (all monitors), BGRA rows without
+/// padding, read with GDI from the screen as the user sees it.
+pub(crate) fn capture_screen(area: Rect) -> Result<Vec<u8>, String> {
+    use windows_sys::Win32::Graphics::Gdi::{
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CAPTUREBLT, CreateCompatibleDC,
+        CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, ReleaseDC, SRCCOPY,
+        SelectObject,
+    };
+    let (w, h) = (area.width, area.height);
+    if w <= 0 || h <= 0 || w > 16384 || h > 16384 {
+        return Err(format!("the desktop has an odd size, {w}x{h}"));
+    }
+    // SAFETY: every handle is checked before use and released on every
+    // path; the DIB section's memory (`bits`) is w*h*4 bytes, top-down
+    // (negative height), and is read only while the bitmap exists.
+    unsafe {
+        let screen = GetDC(null_mut());
+        if screen.is_null() {
+            return Err("cannot open the screen".into());
+        }
+        let mem = CreateCompatibleDC(screen);
+        if mem.is_null() {
+            ReleaseDC(null_mut(), screen);
+            return Err("cannot create a drawing context".into());
+        }
+        let mut info: BITMAPINFO = std::mem::zeroed();
+        info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        info.bmiHeader.biWidth = w;
+        info.bmiHeader.biHeight = -h;
+        info.bmiHeader.biPlanes = 1;
+        info.bmiHeader.biBitCount = 32;
+        info.bmiHeader.biCompression = BI_RGB;
+        let mut bits: *mut c_void = null_mut();
+        let bitmap = CreateDIBSection(
+            mem,
+            &raw const info,
+            DIB_RGB_COLORS,
+            &raw mut bits,
+            null_mut(),
+            0,
+        );
+        if bitmap.is_null() || bits.is_null() {
+            DeleteDC(mem);
+            ReleaseDC(null_mut(), screen);
+            return Err("not enough memory for a picture of the screen".into());
+        }
+        let old = SelectObject(mem, bitmap);
+        let copied = BitBlt(
+            mem,
+            0,
+            0,
+            w,
+            h,
+            screen,
+            area.x,
+            area.y,
+            SRCCOPY | CAPTUREBLT,
+        );
+        let len = w as usize * h as usize * 4;
+        let pixels =
+            (copied != 0).then(|| std::slice::from_raw_parts(bits.cast::<u8>(), len).to_vec());
+        SelectObject(mem, old);
+        DeleteObject(bitmap);
+        DeleteDC(mem);
+        ReleaseDC(null_mut(), screen);
+        pixels.ok_or_else(|| {
+            "cannot copy the screen (a secure desktop, such as UAC, may be showing)".into()
+        })
+    }
+}

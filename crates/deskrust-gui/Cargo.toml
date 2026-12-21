@@ -43,7 +43,7 @@ ksni = { version = "0.3", default-features = false, features = ["tokio"] }
 # macOS: whether the Accessibility and Input Monitoring permissions are
 # given, and asking for them (CoreGraphics, through objc2).
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGEvent"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGEvent", "CGWindow"] }
 
 # Tray icon through the system APIs (Shell_NotifyIcon, NSStatusItem).
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]

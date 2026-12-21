@@ -445,6 +445,6 @@ mod unix {
 fn is_state(command: &str) -> bool {
     matches!(
         command,
-        "connectionState" | "retryIn" | "connectedClients" | "secureSocket"
+        "connectionState" | "retryIn" | "connectedClients" | "secureSocket" | "remoteViewers"
     )
 }

@@ -28,12 +28,13 @@ impl Permissions {
 
     /// A card on the home page while a permission the mode needs is
     /// missing; nothing otherwise.
+    /// `remote`: remote control is on, so the screen must be recorded.
     #[allow(clippy::unused_self)] // state only on macOS
-    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, server: bool) {
+    pub(crate) fn ui(&mut self, ui: &mut egui::Ui, server: bool, remote: bool) {
         #[cfg(target_os = "macos")]
-        self.mac.ui(ui, server);
+        self.mac.ui(ui, server, remote);
         #[cfg(not(target_os = "macos"))]
-        let _ = (ui, server);
+        let _ = (ui, server, remote);
     }
 }
 
@@ -43,8 +44,8 @@ mod mac {
     use crate::theme;
     use eframe::egui;
     use objc2_core_graphics::{
-        CGPreflightListenEventAccess, CGPreflightPostEventAccess, CGRequestListenEventAccess,
-        CGRequestPostEventAccess,
+        CGPreflightListenEventAccess, CGPreflightPostEventAccess, CGPreflightScreenCaptureAccess,
+        CGRequestListenEventAccess, CGRequestPostEventAccess, CGRequestScreenCaptureAccess,
     };
     use std::time::{Duration, Instant};
 
@@ -56,6 +57,8 @@ mod mac {
         "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
     const INPUT_MONITORING_PANE: &str =
         "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent";
+    const SCREEN_RECORDING_PANE: &str =
+        "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
 
     pub(super) fn ask_at_start() {
         if !CGPreflightPostEventAccess() {
@@ -69,6 +72,8 @@ mod mac {
         post: bool,
         /// Input Monitoring: watch them (server).
         listen: bool,
+        /// Screen Recording: let a trusted computer see the screen.
+        record: bool,
         checked_at: Option<Instant>,
     }
 
@@ -77,14 +82,15 @@ mod mac {
             if self.checked_at.is_none_or(|t| t.elapsed() >= CHECK_EVERY) {
                 self.post = CGPreflightPostEventAccess();
                 self.listen = CGPreflightListenEventAccess();
+                self.record = CGPreflightScreenCaptureAccess();
                 self.checked_at = Some(Instant::now());
             }
         }
 
-        pub(super) fn ui(&mut self, ui: &mut egui::Ui, server: bool) {
+        pub(super) fn ui(&mut self, ui: &mut egui::Ui, server: bool, remote: bool) {
             self.check();
             ui.ctx().request_repaint_after(CHECK_EVERY);
-            if self.post && (self.listen || !server) {
+            if self.post && (self.listen || !server) && (self.record || !remote) {
                 return;
             }
             ui.add_space(8.0);
@@ -118,6 +124,20 @@ mod mac {
                     );
                     if asked {
                         let _ = CGRequestListenEventAccess();
+                        self.checked_at = None;
+                    }
+                }
+                if remote {
+                    ui.add_space(6.0);
+                    let asked = row(
+                        ui,
+                        self.record,
+                        tr("Screen Recording"),
+                        tr("Lets a trusted computer see this Mac's screen (remote control)."),
+                        SCREEN_RECORDING_PANE,
+                    );
+                    if asked {
+                        let _ = CGRequestScreenCaptureAccess();
                         self.checked_at = None;
                     }
                 }

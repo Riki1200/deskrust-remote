@@ -901,7 +901,11 @@ impl App {
                 self.status.problem = None;
             }
         }
-        self.permissions.ui(ui, self.mode == Mode::Server);
+        self.permissions.ui(
+            ui,
+            self.mode == Mode::Server,
+            self.settings.remote().allow_control,
+        );
 
         ui.add_space(8.0);
         theme::overline(ui, tr("Mode"));

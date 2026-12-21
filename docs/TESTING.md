@@ -357,6 +357,36 @@ Both computers on 0.1.11 or later.
 - [ ] **A5** Home (server) lists each connected computer with its system,
       resolution, link and latency; clicking a row opens Activity.
 
+### R — Remote control
+
+Both computers on 0.1.17 or later, trusting each other (connected once).
+"Host" is the computer being seen, "viewer" the one looking.
+
+- [ ] **R1** On the host, Settings → Remote control is off at first; turn
+      it on, Save. The log says "remote control is on … (port 24802)".
+- [ ] **R2** Mac host: the home page asks for **Screen Recording**; allow
+      it in System Settings, quit and reopen the app. The row turns green.
+- [ ] **R3** On the viewer, Remote control → type the host's address →
+      Connect. Within a few seconds the host's screen shows, every monitor
+      outlined; the status says "Viewing *host name*".
+- [ ] **R4** On the host, every page shows "*viewer* is seeing and
+      controlling this computer" with Stop.
+- [ ] **R5** Moving over the picture moves the host's pointer to the same
+      place, on each monitor; clicks, right clicks, drags and the wheel
+      work. On a Retina Mac the pointer lands where it is shown.
+- [ ] **R6** Click the picture, then type in a text editor on the host:
+      letters, accents (dead keys on the viewer), Enter, Backspace, arrows,
+      Tab. Shortcuts: Ctrl+C / Ctrl+V (⌘C / ⌘V from a Mac), Ctrl+A.
+- [ ] **R7** Moving the pointer away and using the viewer's own keyboard
+      leaves no key held on the host (no stuck Shift or Ctrl).
+- [ ] **R8** A video or a moving window on the host updates smoothly on
+      the LAN; over a weak Wi-Fi it gets slower but does not fall behind.
+- [ ] **R9** Stop on the host ends it: the viewer says "Stopped on the
+      other computer". Disconnect on the viewer clears the host's notice.
+- [ ] **R10** A computer that is not trusted cannot connect (the host's log
+      says it was refused); with remote control off, nothing listens on
+      24802.
+
 ### U — The window
 
 Check this on each computer.
@@ -420,6 +450,9 @@ Do the pairs in this order: each one adds one new thing.
 | 5 | Windows | Mac | C1, M1–M3, K1, K4, P1, P5 | Windows ↔ macOS without Linux |
 | 6 | Fedora | Windows + Mac | M1, M2, P1 | Three screens: Windows on one side, Mac on the other |
 
+Remote control (checklist R), the viewer first: Fedora sees the Mac, then
+Fedora sees Windows. Fedora cannot be seen yet (Wayland).
+
 For pair 6, in **Screens** put Windows on one side of Fedora and the Mac on
 the other, and check the cursor crosses Fedora → Windows → back → Mac
 without getting stuck.
@@ -447,6 +480,10 @@ them:
   - dead keys typed on the Mac may not arrive as accents on the client.
 - **Mac:** images on the clipboard work as PNG only; an app that copies only
   TIFF does not send its image.
+- **Remote control:** a Wayland desktop (Fedora GNOME, KDE) cannot be
+  seen yet, only look at others; the Mac's picture is at one pixel per
+  point (not Retina-sharp); the host's own UAC prompts and logon screen
+  are not shown on Windows.
 - **Not signed:** Windows SmartScreen and macOS Gatekeeper warn the first
   time (see [Install](#2-install)).
 
@@ -534,7 +571,7 @@ second, and a server keeps listening on every network without a restart.
 For each failure, write down:
 
 ```text
-Version:        0.1.16
+Version:        0.1.17
 Server:         Fedora 45, Wayland  (OS, version, Wayland/X11)
 Client:         Windows 11 x64
 Check:          K2

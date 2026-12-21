@@ -501,3 +501,268 @@ pub(crate) fn pasteboard_write(contents: &Pasteboard) -> isize {
         pb.changeCount()
     })
 }
+
+// ---------------------------------------------------------------------
+// Pictures of the screen, for remote control.
+//
+// ScreenCaptureKit takes them on macOS 14 and later. The framework is
+// loaded when first needed (it does not exist before macOS 12.3, and the
+// app starts on macOS 11), and its classes are reached through the
+// Objective-C runtime. Older systems use CGDisplayCreateImage.
+
+/// Whether this app may record the screen (Screen Recording permission).
+pub(crate) fn can_capture_screen() -> bool {
+    objc2_core_graphics::CGPreflightScreenCaptureAccess()
+}
+
+/// Ask for the Screen Recording permission: macOS shows its dialog once
+/// and lists the app in System Settings. `true` if already allowed.
+pub(crate) fn request_screen_capture() -> bool {
+    objc2_core_graphics::CGRequestScreenCaptureAccess()
+}
+
+/// An Objective-C object handed from a completion handler's thread to the
+/// waiting one.
+struct Handed<T>(T);
+// SAFETY: the objects handed over (SCShareableContent, CGImage) are
+// immutable once delivered and documented as usable from any thread; the
+// sender gives up its reference.
+unsafe impl<T> Send for Handed<T> {}
+
+fn sck_loaded() -> bool {
+    use objc2::runtime::AnyClass;
+    static LOADED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LOADED.get_or_init(|| {
+        let path = NSString::from_str("/System/Library/Frameworks/ScreenCaptureKit.framework");
+        let loaded = objc2_foundation::NSBundle::bundleWithPath(&path).is_some_and(|b| {
+            // SAFETY: loads Apple's own framework from the system folder;
+            // its initialisers are the system's.
+            unsafe { b.load() }
+        });
+        // The one-shot screenshot API arrived in macOS 14.
+        loaded && AnyClass::get(c"SCScreenshotManager").is_some()
+    })
+}
+
+fn error_text(error: *mut objc2::runtime::AnyObject) -> String {
+    if error.is_null() {
+        return "unknown error".into();
+    }
+    // SAFETY: a non-null NSError from the framework's completion handler,
+    // alive for the duration of the handler.
+    let text: Option<objc2::rc::Retained<NSString>> =
+        unsafe { objc2::msg_send![&*error, localizedDescription] };
+    text.map_or_else(|| "unknown error".into(), |t| t.to_string())
+}
+
+type Object = objc2::rc::Retained<objc2::runtime::AnyObject>;
+
+/// The displays ScreenCaptureKit can capture, by display id.
+fn sck_displays() -> Result<Vec<(CGDirectDisplayID, Object)>, String> {
+    use objc2::runtime::{AnyClass, AnyObject};
+    let class = AnyClass::get(c"SCShareableContent").ok_or("ScreenCaptureKit is missing")?;
+    let (tx, rx) = std::sync::mpsc::channel::<Result<Handed<Object>, String>>();
+    let handler = block2::RcBlock::new(move |content: *mut AnyObject, error: *mut AnyObject| {
+        // SAFETY: `content` is null or an SCShareableContent the framework
+        // passes to this handler; retaining it keeps it past the handler.
+        let content = unsafe { objc2::rc::Retained::retain(content) };
+        let _ = tx.send(content.map(Handed).ok_or_else(|| error_text(error)));
+    });
+    // SAFETY: a class method taking one block `(SCShareableContent*,
+    // NSError*) -> void`, which `handler` matches.
+    unsafe {
+        let () = objc2::msg_send![class, getShareableContentWithCompletionHandler: &*handler];
+    }
+    let content = rx
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .map_err(|_| "the screen list did not come".to_owned())?
+        .map_err(|e| format!("cannot list the screens: {e}"))?
+        .0;
+    // SAFETY: `displays` is an NSArray<SCDisplay *> property; `count`,
+    // `objectAtIndex:` and `displayID` are the documented accessors.
+    unsafe {
+        let displays: Object = objc2::msg_send![&*content, displays];
+        let count: usize = objc2::msg_send![&*displays, count];
+        let mut out = Vec::with_capacity(count);
+        for i in 0..count {
+            let display: Object = objc2::msg_send![&*displays, objectAtIndex: i];
+            let id: u32 = objc2::msg_send![&*display, displayID];
+            out.push((id, display));
+        }
+        Ok(out)
+    }
+}
+
+/// One display's picture, `width` x `height` pixels, with ScreenCaptureKit.
+fn sck_picture(
+    display: &objc2::runtime::AnyObject,
+    width: usize,
+    height: usize,
+) -> Result<CFRetained<objc2_core_graphics::CGImage>, String> {
+    use objc2::rc::Allocated;
+    use objc2::runtime::{AnyClass, AnyObject};
+    use objc2_core_graphics::CGImage;
+    let filter_class = AnyClass::get(c"SCContentFilter").ok_or("ScreenCaptureKit is missing")?;
+    let config_class =
+        AnyClass::get(c"SCStreamConfiguration").ok_or("ScreenCaptureKit is missing")?;
+    let manager = AnyClass::get(c"SCScreenshotManager").ok_or("ScreenCaptureKit is missing")?;
+    let no_windows = objc2_foundation::NSArray::<AnyObject>::new();
+    // SAFETY: documented initialisers and setters with their declared
+    // argument types (an SCDisplay and an NSArray; size_t, BOOL, OSType).
+    let (filter, config) = unsafe {
+        let alloc: Allocated<AnyObject> = objc2::msg_send![filter_class, alloc];
+        let filter: Option<Object> =
+            objc2::msg_send![alloc, initWithDisplay: display, excludingWindows: &*no_windows];
+        let filter = filter.ok_or("cannot describe the screen to capture")?;
+        let config: Object = objc2::msg_send![config_class, new];
+        let () = objc2::msg_send![&*config, setWidth: width];
+        let () = objc2::msg_send![&*config, setHeight: height];
+        let () = objc2::msg_send![&*config, setShowsCursor: true];
+        // 'BGRA': kCVPixelFormatType_32BGRA.
+        let () = objc2::msg_send![&*config, setPixelFormat: 0x4247_5241_u32];
+        (filter, config)
+    };
+    let (tx, rx) = std::sync::mpsc::channel::<Result<Handed<CFRetained<CGImage>>, String>>();
+    let handler = block2::RcBlock::new(move |image: *mut CGImage, error: *mut AnyObject| {
+        let image = NonNull::new(image).map(|p| {
+            // SAFETY: a CGImage the framework passes to this handler;
+            // retaining it keeps it past the handler.
+            Handed(unsafe { CFRetained::retain(p) })
+        });
+        let _ = tx.send(image.ok_or_else(|| error_text(error)));
+    });
+    // SAFETY: the class method takes a filter, a configuration and a block
+    // `(CGImageRef, NSError*) -> void`, which `handler` matches.
+    unsafe {
+        let () = objc2::msg_send![
+            manager,
+            captureImageWithFilter: &*filter,
+            configuration: &*config,
+            completionHandler: &*handler
+        ];
+    }
+    rx.recv_timeout(std::time::Duration::from_secs(5))
+        .map_err(|_| "the picture of the screen did not come".to_owned())?
+        .map(|h| h.0)
+}
+
+/// Takes pictures of every display, keeping ScreenCaptureKit's display list
+/// until the displays change.
+#[derive(Default)]
+pub(crate) struct Capturer {
+    displays: Vec<(CGDirectDisplayID, Object)>,
+}
+
+impl std::fmt::Debug for Capturer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Capturer")
+            .field("displays", &self.displays.len())
+            .finish()
+    }
+}
+
+// SAFETY: the SCDisplay objects are immutable descriptions of a display,
+// documented as usable from any thread; the capturer moves between the
+// threads that take pictures but is used by one at a time.
+unsafe impl Send for Capturer {}
+
+impl Capturer {
+    /// The whole desktop at one pixel per point, BGRA without padding, and
+    /// its area in global coordinates.
+    pub(crate) fn grab(&mut self) -> Result<(Rect, Vec<u8>), String> {
+        use objc2_core_foundation::{CGRect, CGSize};
+        use objc2_core_graphics::{
+            CGBitmapContextCreate, CGColorSpace, CGContext, CGImageAlphaInfo, CGImageByteOrderInfo,
+            CGInterpolationQuality,
+        };
+        if !can_capture_screen() {
+            return Err(
+                "macOS has not allowed this app to record the screen: turn it on in System \
+                 Settings → Privacy & Security → Screen & System Audio Recording, then \
+                 restart the app"
+                    .into(),
+            );
+        }
+        let mut ids: [CGDirectDisplayID; 32] = [0; 32];
+        let mut count: u32 = 0;
+        // SAFETY: both pointers are to live locals; the buffer holds 32 ids
+        // and we pass 32 as its capacity.
+        let err = unsafe { CGGetActiveDisplayList(32, ids.as_mut_ptr(), &raw mut count) };
+        if err.0 != 0 || count == 0 {
+            return Err("no display is on".into());
+        }
+        let ids = &ids[..(count as usize).min(32)];
+        let area = desktop_bounds();
+        let (w, h) = (
+            usize::try_from(area.width).unwrap_or(0),
+            usize::try_from(area.height).unwrap_or(0),
+        );
+        if w == 0 || h == 0 || w > 16384 || h > 16384 {
+            return Err(format!("the desktop has an odd size, {w}x{h}"));
+        }
+        let use_sck = sck_loaded();
+        if use_sck
+            && ids
+                .iter()
+                .any(|id| !self.displays.iter().any(|d| d.0 == *id))
+        {
+            self.displays = sck_displays()?;
+        }
+        let mut pixels = vec![0u8; w * h * 4];
+        let space = CGColorSpace::new_device_rgb().ok_or("no RGB colour space")?;
+        // BGRA in memory: 32-bit little endian with alpha first.
+        let info = CGImageAlphaInfo::PremultipliedFirst.0 | CGImageByteOrderInfo::Order32Little.0;
+        // SAFETY: `pixels` is w*h*4 bytes, rows w*4 bytes apart, and
+        // outlives the context, which is dropped before it is read.
+        let context = unsafe {
+            CGBitmapContextCreate(
+                pixels.as_mut_ptr().cast(),
+                w,
+                h,
+                8,
+                w * 4,
+                Some(&space),
+                info,
+            )
+        }
+        .ok_or("cannot draw the picture")?;
+        CGContext::set_interpolation_quality(Some(&context), CGInterpolationQuality::High);
+        for &id in ids {
+            let bounds = to_rect(CGDisplayBounds(id));
+            let (dw, dh) = (
+                usize::try_from(bounds.width).unwrap_or(0),
+                usize::try_from(bounds.height).unwrap_or(0),
+            );
+            if dw == 0 || dh == 0 {
+                continue;
+            }
+            let image = if use_sck {
+                let display = self
+                    .displays
+                    .iter()
+                    .find(|d| d.0 == id)
+                    .map(|d| &d.1)
+                    .ok_or("a display is missing from the screen list")?;
+                sck_picture(display, dw, dh)?
+            } else {
+                #[allow(deprecated)] // the only way before macOS 14
+                objc2_core_graphics::CGDisplayCreateImage(id)
+                    .ok_or("cannot take a picture of the screen")?
+            };
+            // Drawing coordinates have y up from the bottom of the desktop.
+            let rect = CGRect {
+                origin: CGPoint {
+                    x: f64::from(bounds.x - area.x),
+                    y: f64::from(area.height - (bounds.y - area.y) - bounds.height),
+                },
+                size: CGSize {
+                    width: f64::from(bounds.width),
+                    height: f64::from(bounds.height),
+                },
+            };
+            CGContext::draw_image(Some(&context), rect, Some(&image));
+        }
+        drop(context);
+        Ok((area, pixels))
+    }
+}

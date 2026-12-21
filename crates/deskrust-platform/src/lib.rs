@@ -6,6 +6,7 @@
 //! the core through a [`ScreenEvents`] sender given at construction.
 
 pub mod about;
+pub mod capture;
 pub mod clipboard_image;
 #[cfg(all(unix, not(target_os = "macos"), feature = "wayland"))]
 pub mod ei;

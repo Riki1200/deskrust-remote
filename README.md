@@ -61,6 +61,12 @@ account: computers talk to each other directly, encrypted with TLS.
   say (Control+arrows switch desktops, as on the Mac), or by position, or
   with Ctrl as Command: chosen on the Mac (Settings → Keyboard of this
   computer). Activity warns when the two layouts differ.
+- **Remote control**: see another computer's screen from anywhere in the
+  house and use it with this mouse and keyboard, on the Remote control
+  page. Off unless turned on, on the computer to be seen; only computers
+  that already trust each other connect, and while someone is looking the
+  app on that computer says who, with a Stop button. See
+  [Remote control](#remote-control).
 - **Keyboard layouts**: a client warns when it lacks one of the server's
   layouts (X11 and Windows).
 - **Screensaver**: clients follow the server's screensaver (X11, Windows;
@@ -199,6 +205,36 @@ clipboard images take a while (Bluetooth moves a few hundred KB a second).
 The clipboard goes in small pieces sent only between mouse and keyboard
 events, so the mouse keeps moving while an image is on its way. Not yet tested on real computers.
 
+### Remote control
+
+See and use a computer that is on the network but not at hand.
+
+1. On the computer to be seen, open **Settings → Remote control**, turn on
+   **Let trusted computers see and control this one** and press Start (the
+   core listens on port 24802 while it runs). On a Mac, also allow
+   **Screen Recording** when macOS asks (the home page says so), then
+   restart the app.
+2. On the other computer, open **Remote control**, type the first one's
+   name or address (`host` or `host:port`) and press **Connect**.
+3. Click the picture to type there; move the pointer out to use this
+   computer again. **Disconnect** ends it; so does **Stop** on the
+   computer being seen.
+
+Only a computer the other already trusts gets in: one that connected
+once, as a server or as a client, in either direction. One viewer at a
+time.
+
+| Computer being seen | Picture | Mouse and keyboard |
+|---|---|---|
+| macOS 14 and later | ScreenCaptureKit (earlier: CoreGraphics) | as a client |
+| Windows | GDI | as a client |
+| Linux, X11 | the X protocol | XTEST |
+| Linux, Wayland | not yet (next: the ScreenCast portal) | — |
+
+The picture travels as the 64-pixel squares that changed (JPEG, or a
+single colour), one picture at a time, so a slow link gets fewer pictures
+instead of a growing delay. Meant for the local network for now.
+
 ### Windows: UAC prompts, the logon screen and Ctrl+Alt+Del
 
 A program running as you cannot reach UAC prompts, the logon and lock
@@ -260,6 +296,7 @@ interface is missing from any language.
 | `deskrust-client`, `deskrust-server` | The two sides of a session |
 | `deskrust-platform` | Input capture and injection, clipboard, per system |
 | `deskrust-bluetooth` | Bluetooth RFCOMM streams: BlueZ, IOBluetooth, Winsock |
+| `deskrust-share` | Remote control: screen tiles (pure-Rust JPEG), host and viewer |
 | `deskrust-core` | `deskrust-remote-core`, the background process |
 | `deskrust-gui` | `deskrust-remote`, the window |
 | `deskrust-daemon` | `deskrust-remote-daemon`, the Windows service |
@@ -287,6 +324,10 @@ cargo clippy --workspace --all-targets
   change, and only SYSTEM can ask it for Ctrl+Alt+Del.
 - Only use it on networks you trust; anyone who can reach the server's port
   can ask to connect (you still have to accept their signature).
+- Remote control is off by default. When on, only computers whose
+  signature is already trusted are let in; there is no password and no
+  dialog, so turn it on only where every trusted computer may see and use
+  this one.
 
 ## License and credits
 

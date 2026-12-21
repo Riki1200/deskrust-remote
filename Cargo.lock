@@ -1013,7 +1013,7 @@ dependencies = [
 
 [[package]]
 name = "deskrust-bluetooth"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "deskrust-net",
  "log",
@@ -1028,7 +1028,7 @@ dependencies = [
 
 [[package]]
 name = "deskrust-client"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "deskrust-ipc",
  "deskrust-net",
@@ -1040,14 +1040,14 @@ dependencies = [
 
 [[package]]
 name = "deskrust-config"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "deskrust-protocol",
 ]
 
 [[package]]
 name = "deskrust-core"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "deskrust-bluetooth",
  "deskrust-client",
@@ -1064,7 +1064,7 @@ dependencies = [
 
 [[package]]
 name = "deskrust-daemon"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "deskrust-config",
  "log",
@@ -1073,7 +1073,7 @@ dependencies = [
 
 [[package]]
 name = "deskrust-gui"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "deskrust-bluetooth",
  "deskrust-config",
@@ -1093,7 +1093,7 @@ dependencies = [
 
 [[package]]
 name = "deskrust-ipc"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "deskrust-protocol",
  "tokio",
@@ -1101,7 +1101,7 @@ dependencies = [
 
 [[package]]
 name = "deskrust-net"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "deskrust-protocol",
  "getrandom 0.4.4",
@@ -1117,9 +1117,10 @@ dependencies = [
 
 [[package]]
 name = "deskrust-platform"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "ashpd",
+ "block2 0.6.2",
  "calloop 0.14.5",
  "deskrust-protocol",
  "futures-util",
@@ -1140,11 +1141,11 @@ dependencies = [
 
 [[package]]
 name = "deskrust-protocol"
-version = "0.1.16"
+version = "0.1.17"
 
 [[package]]
 name = "deskrust-server"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "deskrust-client",
  "deskrust-config",
@@ -1158,7 +1159,7 @@ dependencies = [
 
 [[package]]
 name = "deskrust-share"
-version = "0.1.16"
+version = "0.1.17"
 dependencies = [
  "deskrust-net",
  "deskrust-protocol",

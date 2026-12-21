@@ -1,5 +1,26 @@
 # Changelog
 
+## v0.1.17 — 2026-12-21
+
+Remote control: see another computer's screen and use it.
+
+- **Remote control page.** Type the other computer's address and press
+  Connect: its screen fills the page (each monitor outlined), and this
+  mouse and keyboard work there. Click the picture to type; text goes as
+  text, shortcuts and special keys as keys.
+- **Off unless turned on, and only for trusted computers.** On the
+  computer to be seen, Settings → Remote control → "Let trusted computers
+  see and control this one" (needs TLS; port 24802). Only a computer that
+  already trusts it and is trusted back gets in, one at a time. While
+  someone is looking, every page there says who, with a Stop button.
+- **Can be seen:** macOS (ScreenCaptureKit on macOS 14 and later; asks for
+  Screen Recording), Windows (GDI) and Linux on X11. **Can look:** every
+  system. A Wayland desktop cannot be seen yet; that comes next.
+- The picture travels as the 64-pixel squares that changed, in JPEG or as
+  one colour, encoded in Rust; the next picture is sent only after the
+  last was shown, so a slow link gets fewer pictures instead of a delay.
+- `--view <address>` opens the page and connects; `--show remote` opens it.
+
 ## v0.1.16 — 2026-12-21
 
 The Mac keeps its own shortcuts.

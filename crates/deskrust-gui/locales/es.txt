@@ -876,3 +876,9 @@
 
 > is seeing and controlling this computer
 < está viendo y controlando este equipo
+
+> Screen Recording
+< Grabación de pantalla
+
+> Lets a trusted computer see this Mac's screen (remote control).
+< Permite que un equipo de confianza vea la pantalla de este Mac (control remoto).
